@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import DatePicker from "react-datepicker";
+import YearFirstPackageDatePicker from "./components/YearFirstPackageDatePicker";
 import "react-datepicker/dist/react-datepicker.css";
 
 import { getPackageBySlug } from "./data/packages";
@@ -496,7 +496,7 @@ lodgingNotes:
                   Expedition Date
                 </label>
 
-                <DatePicker
+                <YearFirstPackageDatePicker
   selected={selectedDate}
   onChange={(date) => setSelectedDate(date)}
   minDate={new Date()}

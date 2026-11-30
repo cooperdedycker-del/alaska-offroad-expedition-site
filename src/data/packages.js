@@ -29,9 +29,9 @@ export const expeditionPackages = [
     maxPassengers: 11,
 
     driverPrice: 695,
-    passengerPrice: 395,
+    passengerPrice: 350,
 
-    priceLabel: "Drivers $695 • Passengers $395",
+    priceLabel: "Drivers $695 • Passengers $350",
     priceNote: "Full payment due at booking",
 
     paymentType: "full",

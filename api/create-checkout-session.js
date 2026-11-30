@@ -1,5 +1,6 @@
 import Stripe from "stripe";
 import { partnerExperienceTotalCents, quotedBookingAmounts } from "../src/data/bookingPricing.mjs";
+import {dayTripSeatTotal,partnerDayTripPrice,partnerDayTripTransport} from "../src/data/dayTripPricing.mjs";
 import { google } from "googleapis";
 import { excursions, experiences, SEASONAL_RATES, BOOKING_RATES, getOperatingSeason } from "../src/data/experiences.js";
 
@@ -9,7 +10,7 @@ const PACKAGE_CONFIG = {
   "winter-knik-glacier": {
     name: "Winter Knik Glacier Experience",
     driverPrice: 695,
-    passengerPrice: 395,
+    passengerPrice: 350,
     maxDrivers: 2,
     maxPassengers: 11,
     availableMonths: [11, 12, 1, 2],
@@ -182,9 +183,8 @@ async function createUnifiedCheckout(req, res) {
       selectedExperiences.some(id => typeof id !== "string") || new Set(selectedExperiences).size !== selectedExperiences.length)
     return res.status(400).json({error:"Invalid experiences selection."});
   const season = getOperatingSeason(arrivalDate);
-  const dayTrip = season === "winter" && nights === 0;
-  if (season === "summer" && nights < 1) return res.status(400).json({error:"Summer expeditions require arrival and departure travel days."});
-  if (dayTrip && selectedExperiences.length !== 1) return res.status(400).json({error:"Choose exactly one winter day-trip experience."});
+  const dayTrip = nights === 0; // Day trip in either season
+  if (dayTrip && selectedExperiences.length !== 1) return res.status(400).json({error:"Choose exactly one day-trip experience."});
   if (!season) return res.status(400).json({error:"Operating season is unavailable."});
   // Allow one experience per winter expedition day.
 // Standalone day trips may select one experience.
@@ -204,7 +204,7 @@ if (scheduledExperienceCount > maximumExperiences) {
 const dailyExpeditionDays = nights;
   let base = 0;
   const lineItems = [];
-  if (season === "summer") {
+  if (season === "summer" && !dayTrip) {
     const arrivalDeparture = 0;
     let daily = 0;
     if (expeditionStyle === "selfDrive") daily = rates.expeditionDay + Math.max(0, guests - 1) * rates.additionalGuestDay;
@@ -225,10 +225,30 @@ const dailyExpeditionDays = nights;
   let excursionTotal = 0;
   let transferTotal = 0;
   const details = [];
+  // AOE_SUMMER_DAY_TRIP_SERVER_V3 — unified same-day pricing and quote fallback.
   for (const id of selectedExperiences) {
-    if (id === "custom-offroad-expedition") continue;
+    if (id === "custom-offroad-expedition") {
+      if (dayTrip) return res.status(400).json({error:"Select a specific day-trip activity."});
+      continue;
+    }
+    if (id === "aoe-summer-guided-day-trip") {
+      if (!dayTrip || season !== "summer") return res.status(400).json({error:"Summer guided wheeling is only offered as a summer day trip."});
+      const drivers = Number(driverCount);
+      if (!Number.isInteger(drivers) || drivers < 0 || drivers > 2 || drivers > guests || guests - drivers > 11)
+        return res.status(400).json({error:"Invalid AOE driver/passenger selection."});
+      // AOE_STANDALONE_DAY_TRIP_RATES_V6: Day-trip-only price; multi-day stays unchanged.
+      if (!["1","2","3"].includes(String(booking.trailLevel || ""))) return res.status(400).json({error:"Choose a Level 1, 2, or 3 day-trip trail."});
+      const price = dayTripSeatTotal({season:"summer",guests,drivers});
+      const description = "Summer guided wheeling — " + drivers + " driver(s), " + (guests-drivers) + " passenger(s), Level " + booking.trailLevel;
+      excursionTotal += price;
+      details.push({id, name:description, price, participants:guests, transfer:0, pricingTBD:false});
+      lineItems.push({name:description, amount:price});
+      continue;
+    }
     const ex = experiences.find(x => x.id === id && (x.operator === "AOE" ? x.active === true : true));
     if (!ex) return res.status(400).json({error:`Unknown experience: ${id}`});
+    if (ex.active === false || ex.tripBuilder === false || ex.bookingMode === "quoteOnly") return res.status(400).json({error:`${ex.name} is not currently available for online checkout. Please request a quote.`});
+    if (dayTrip && (ex.active === false || ex.tripBuilder === false)) return res.status(400).json({error:"This partner excursion is not currently available for online booking. Please request a quote."});
     // Check every selected date, including arrival and departure.
 // Supports standalone day trips and multi-day bookings.
 if (
@@ -266,21 +286,27 @@ if (
     if (season === "summer" && ex.operator === "AOE") return res.status(400).json({error:"AOE summer expedition is already included."});
     let price = 0; let participants = guests;
     if (id === "winter-knik-glacier") {
-      if (season !== "winter") return res.status(400).json({error:"Knik winter tours require winter dates."});
+      if (season !== "winter" || (dayTrip && ![11,12,1,2].includes(Number(arrivalDate.slice(5,7))))) return res.status(400).json({error:"Knik winter day trips are offered November through February."});
       const drivers = Number(driverCount);
       if (!Number.isInteger(drivers) || drivers < 0 || drivers > 2 || drivers > guests || guests - drivers > 11)
         return res.status(400).json({error:"Invalid Knik driver/passenger selection."});
-      price = dayTrip ? drivers * rates.knikDriver + (guests - drivers) * rates.knikPassenger : 0; // Multi-day winter Knik is included.
+      if (dayTrip && !["1","2","3"].includes(String(booking.trailLevel || ""))) return res.status(400).json({error:"Choose a Level 1, 2, or 3 day-trip trail."});
+      price = dayTrip ? dayTripSeatTotal({season:"winter",guests,drivers}) : 0; // Multi-day Knik remains included.
     } else if (ex.operator !== "AOE") {
        // Published provider rates are server-owned. Draft card visibility does
        // not authorize arbitrary checkout amounts supplied by the browser.
        const unit = ex.publishedPriceUnit;
        const isConfirmedPrice = ["perPerson", "perVehicle", "perCharter", "perNight"].includes(unit) && Number(ex.publishedBasePrice) > 0;
        // An unpriced experience is reserved as TBD, not charged at an invented price.
-       participants = unit === "perPerson" ? Number(experienceParticipants[id] ?? guests) : 1;
-       if (!Number.isInteger(participants) || participants < 1 || (unit === "perPerson" && participants > guests))
-         return res.status(400).json({error:`Invalid quantity for ${ex.name}.`});
-       price = isConfirmedPrice
+       // For day trips the entire group drives partner vehicle quantities,
+       // while the multi-day per-person / per-vehicle calculation is unchanged.
+       const dayTripQuote = dayTrip ? partnerDayTripPrice({
+         experience:ex, guestCount:guests, participants:Number(experienceParticipants[id] ?? guests),
+       }) : null;
+       if (dayTrip && !dayTripQuote) return res.status(400).json({error:`${ex.name} needs a confirmed price or verified vehicle capacity. Please request a quote.`});
+       participants = dayTrip ? dayTripQuote.participants : unit === "perPerson" ? Number(experienceParticipants[id] ?? guests) : 1;
+       if (!Number.isInteger(participants) || participants < 1 || (unit === "perPerson" && participants > guests)) return res.status(400).json({error:`Invalid quantity for ${ex.name}.`});
+       price = dayTrip ? dayTripQuote.price : isConfirmedPrice
          ? partnerExperienceTotalCents({providerUnitPriceDollars:Number(ex.publishedBasePrice),quantity:participants}) / 100
          : 0;
      } else {
@@ -291,14 +317,12 @@ if (
     // Charge round-trip transportation only for standalone
     // winter partner excursions. Multi-day AOE trips include transport.
     // AOE-operated Knik Glacier trips never receive this fee.
-    const transfer =
-      dayTrip && ex.operator !== "AOE"
-        ? rates.partnerTransferPerExcursion
-        : 0;
+    const transfer = dayTrip && ex.operator !== "AOE" ? partnerDayTripTransport(guests) : 0;
 
     transferTotal += transfer;
 
     const pricingTBD = ex.operator !== "AOE" && !(Number(ex.publishedBasePrice) > 0 && ["perPerson", "perVehicle", "perCharter", "perNight"].includes(ex.publishedPriceUnit));
+    if (dayTrip && pricingTBD) return res.status(400).json({error:`${ex.name} needs a confirmed price. Please request a quote instead.`});
     details.push({ id, name: ex.name, price, participants, transfer, pricingTBD });
 
     lineItems.push({
@@ -359,15 +383,15 @@ if (
   const metadata = {
     ...participantMetadata, primaryGuestAddress:String(guestInfo.address).slice(0,450),
     bookingType:"unified", pricingVersion:"listed-prices-with-tbd-v1", paymentType:fullPaymentRequired ? "full":"deposit",
-    packageName:dayTrip ? (details[0]?.name || "Winter day trip") : `${season === "summer" ? "Summer" : "Winter"} AOE vacation`,
+    packageName:dayTrip ? (details[0]?.name || "Day trip") : `${season === "summer" ? "Summer" : "Winter"} AOE vacation`,
     packageId:dayTrip ? (details[0]?.id || "") : `aoe-${season}-vacation`,
     customerName:guestInfo.name.trim().slice(0,300),customerEmail:guestInfo.email.trim().slice(0,300),
     customerPhone:String(guestInfo.phone || "").slice(0,300),
     tripStart:arrivalDate,tripEnd:lastBlockedDay,arrivalDate,departureDate,
     rig:"Alaska Offroad Expedition Fleet",experienceType:expeditionStyle,
-    drivers:String(selectedExperiences.includes("winter-knik-glacier") ? Number(driverCount) : (season === "summer" && expeditionStyle === "selfDrive" ? 1 : 0)),
-    passengers:String(selectedExperiences.includes("winter-knik-glacier") ? guests - Number(driverCount) : Math.max(0,guests - 1)),
-    totalGuests:String(guests), lodgingPreference:dayTrip ? "Not included for standalone day trip" : "AOE lodging included",
+    drivers:String(dayTrip ? Number(driverCount) : (selectedExperiences.includes("winter-knik-glacier") ? Number(driverCount) : (season === "summer" && expeditionStyle === "selfDrive" ? 1 : 0))),
+    passengers:String(dayTrip ? guests - Number(driverCount) : (selectedExperiences.includes("winter-knik-glacier") ? guests - Number(driverCount) : Math.max(0,guests - 1))),
+    totalGuests:String(guests), trailLevel:dayTrip && (selectedExperiences.includes("aoe-summer-guided-day-trip") || selectedExperiences.includes("winter-knik-glacier")) ? String(booking.trailLevel || "") : "", lodgingPreference:dayTrip ? "Not included for standalone day trip" : "AOE lodging included",
     lodgingNotes:dayTrip ? "No overnight stay" : "Included with AOE vacation rate",
     lodgingNights:"0",lodgingTotal:"0.00",selectedExcursions:selectedNames.slice(0,450),
     totalEstimate:(totalCents/100).toFixed(2),depositPaid:(amountDueCents/100).toFixed(2),paymentAmount:(amountDueCents/100).toFixed(2),

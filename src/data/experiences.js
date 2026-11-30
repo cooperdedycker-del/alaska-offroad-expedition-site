@@ -1,4 +1,5 @@
 import { partnerMarkedUpUnitCents } from "./bookingPricing.mjs";
+import { MASTER_ADD_ONS } from "./addOnCatalog.js";
 
 /*
  * ALASKA OFFROAD EXPEDITION
@@ -50,7 +51,7 @@ export const BOOKING_RATES = {
 
   // WINTER KNIK GLACIER
   winterKnikDriver: 695,
-  winterKnikPassenger: 395,
+  winterKnikPassenger: 350,
 
   // Optional winter lodging
   airbnbNight: 300,
@@ -87,7 +88,7 @@ export const SEASONAL_RATES = {
     partnerTransferPerExcursion: 250,
     // Standalone day-trip only. For multi-day winter bookings Knik is included.
     knikDriver: 695,
-    knikPassenger: 395,
+    knikPassenger: 350,
   },
 };
 
@@ -119,7 +120,7 @@ export const experiences = [
     "durationHours": 8,
     "pricingType": "driverPassenger",
     "driverPrice": 695,
-    "passengerPrice": 395,
+    "passengerPrice": 350,
     "maxDrivers": 2,
     "maxPassengers": 11,
     "transportationIncluded": true,
@@ -1622,3 +1623,11 @@ export const excursions = experiences
         : [],
     tripBuilder: true,
   }));
+
+// AOE_MASTER_ADDONS_MIGRATION_V1: at runtime the single master file replaces ALL legacy partner rows.
+// The earlier entries stay only to preserve older code; they no longer govern listings.
+const finalAOEExperiences = experiences.filter(item => item.operator === "AOE");
+const finalPartnerExperiences = MASTER_ADD_ONS.filter(item => item.kind !== "photography").map(item => ({
+  ...item, displayPrice: getPartnerDisplayPrice(item)
+}));
+experiences.splice(0, experiences.length, ...finalAOEExperiences, ...finalPartnerExperiences);
