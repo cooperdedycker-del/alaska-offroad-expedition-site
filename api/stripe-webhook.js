@@ -1,3 +1,4 @@
+// AOE_PHOTO_DEPOSIT_V1 — local-only safe patch.
 import Stripe from "stripe";
 import { google } from "googleapis";
 import { Resend } from "resend";
@@ -524,6 +525,7 @@ Selected Partner Excursions (pending provider confirmation):
 ${metadata.excursionBreakdown || metadata.selectedExcursions || "None selected"}
 
 Partner transportation: ${money(metadata.partnerTransportTotal)}
+${metadata.photographyName ? `Photography add-on: ${metadata.photographyName}\n$${metadata.photographyDeposit} photography deposit received and credited to your final photography price.\nAny remaining photography balance and coverage will be confirmed; no further payment is collected automatically.\nPhotographer availability is pending confirmation.` : ""}
 Included lodging: ${metadata.lodgingPreference || "Not specified"}
 Additional trip information: ${metadata.guestNotes || "None provided"}
 
@@ -606,6 +608,8 @@ ${metadata.excursionBreakdown || metadata.selectedExcursions || "None selected"}
 
 PARTNER TRANSPORTATION
 ${money(metadata.partnerTransportTotal)}
+
+${metadata.photographyName ? `PHOTOGRAPHY RESERVATION: ${metadata.photographyName}\nPhotography deposit collected: $${metadata.photographyDeposit}\nPhotographer availability, final coverage and balance: follow up with client.` : ""}
 
 ADDITIONAL EXPEDITION INFORMATION
 ${metadata.guestNotes || "None provided"}

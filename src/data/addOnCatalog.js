@@ -223,7 +223,7 @@ export const MASTER_ADD_ONS = [
     "tripBuilder": true,
     "catalogStatus": "draft-not-bookable",
     "bookingMode": "inquiry",
-    "publishedBasePrice": 50,
+    "publishedBasePrice": 99,
     "publishedPriceUnit": "perPerson"
   },
   {
@@ -523,8 +523,8 @@ export const MASTER_ADD_ONS = [
     "sourceUrl": "https://outboundheli.com/knik-glacier-explorer/",
     "catalogStatus": "draft-not-bookable",
     "bookingMode": "inquiry",
-    "publishedBasePrice": null,
-    "publishedPriceUnit": null
+    "publishedBasePrice": 475,
+    "publishedPriceUnit": "perPerson"
   },
   {
     "id": "outbound-chugach-explorer",
@@ -623,8 +623,8 @@ export const MASTER_ADD_ONS = [
     "sourceUrl": "https://outboundheli.com/ice-climbing/",
     "catalogStatus": "draft-not-bookable",
     "bookingMode": "inquiry",
-    "publishedBasePrice": null,
-    "publishedPriceUnit": null
+    "publishedBasePrice": 1099,
+    "publishedPriceUnit": "perPerson"
   },
   {
     "id": "hatcher-two-person-utv",
@@ -1253,7 +1253,7 @@ export const MASTER_ADD_ONS = [
   {
     "id": "donna-knik-intimate",
     "kind": "photography",
-    "name": "Intimate Knik Glacier Elopement",
+    "name": "Alaska Elopement Photography",
     "operator": "Donna Lobman Photography",
     "category": "photography",
     "season": "winter",
@@ -1270,21 +1270,21 @@ export const MASTER_ADD_ONS = [
     "publishedBasePrice": null,
     "publishedPriceUnit": null,
     "image": "/images/elopements/intimate-elopement.webp",
-    "tagline": "Just the two of you and the Alaska wilderness.",
-    "photographyProposal": "1–2 hours of photography at the glacier (pending Donna's approval)",
-    "description": "A private-feeling winter glacier experience for a couple who wants a simple, extraordinary setting for their vows and portraits.",
+    "tagline": "Say your vows surrounded by Alaska's wild beauty.",
+    "photographyProposal": "Custom elopement and couple portrait coverage, coordinated with our photography partner.",
+    "description": "Celebrate your elopement with professional photography among Alaska's glaciers and mountains. Capture your vows, genuine moments, and beautiful portraits during your guided Jeep adventure.",
     "includesAOE": [
       "Guided winter off-road expedition toward Knik Glacier",
       "Travel in an AOE Jeep Gladiator, driving or riding as arranged",
       "Scenic stops and glacier-area photo opportunities as conditions allow",
       "Hot lunch and warm drinks"
     ],
-    "status": "Custom quote — photography details pending confirmation"
+    "status": "Custom photography quote — details and availability confirmed before booking"
   },
   {
     "id": "donna-knik-adventure",
     "kind": "photography",
-    "name": "Glacier Adventure Elopement",
+    "name": "Alaska Proposal Photography",
     "operator": "Donna Lobman Photography",
     "category": "photography",
     "season": "winter",
@@ -1301,21 +1301,21 @@ export const MASTER_ADD_ONS = [
     "publishedBasePrice": null,
     "publishedPriceUnit": null,
     "image": "/images/elopements/glacier-adventure.webp",
-    "tagline": "A wedding day with an expedition built in.",
-    "photographyProposal": "3–4 hours of photography and multiple nearby scenic stops, subject to conditions and Donna's availability",
-    "description": "For couples who want more time for portraits, Jeep photos, glacier scenery, and an unhurried adventure together.",
+    "tagline": "Capture the moment they say yes.",
+    "photographyProposal": "Proposal photography and couple portraits, with timing and coverage planned in advance.",
+    "description": "Planning to propose on your Alaska adventure? Arrange a professional photographer to capture the surprise, the big moment, and scenic portraits together. We can help coordinate a memorable location along the expedition route.",
     "includesAOE": [
-      "Guided winter Knik Glacier Jeep expedition",
-      "Flexible photo stops along the route where safe and accessible",
-      "Jeep Gladiator adventure photography opportunities",
-      "Hot lunch and warm drinks"
+      "Guided winter Jeep expedition toward Knik Glacier",
+      "Proposal location and timing coordinated in advance, subject to conditions",
+      "Scenic photo stops where safe and accessible",
+      "Hot lunch and warm drinks during the glacier excursion"
     ],
-    "status": "Custom quote — photography details pending confirmation"
+    "status": "Custom photography quote — details and availability confirmed before booking"
   },
   {
     "id": "donna-knik-ultimate",
     "kind": "photography",
-    "name": "Ultimate Alaska Elopement Experience",
+    "name": "Professional Adventure Photography",
     "operator": "Donna Lobman Photography",
     "category": "photography",
     "season": "winter",
@@ -1332,16 +1332,16 @@ export const MASTER_ADD_ONS = [
     "publishedBasePrice": null,
     "publishedPriceUnit": null,
     "image": "/images/elopements/ultimate-alaska.webp",
-    "tagline": "Your entire Alaska visit, built around your day.",
-    "photographyProposal": "Custom photography coverage to be agreed with Donna",
-    "description": "A custom winter experience with the glacier expedition, photography, and optional airport pickup or overnight lodging coordinated into one itinerary.",
+    "tagline": "Fun, professional photos from your Alaska adventure.",
+    "photographyProposal": "Professional adventure and vacation photographs, with coverage tailored to your group.",
+    "description": "Make your Alaska memories look as incredible as the adventure itself. Capture Jeep wheeling, glacier landscapes, mountain scenery, and fun candid moments. Perfect for couples, families, friends, or anyone who wants beautiful photos of their trip.",
     "includesAOE": [
-      "Private itinerary planning with Alaska Offroad Expedition",
-      "Guided Knik Glacier Jeep expedition",
-      "Optional AOE lodging and airport transfers quoted separately",
+      "Guided winter off-road Jeep expedition",
+      "Scenic photo stops along the trail where safe and accessible",
+      "Jeep, scenery, group, and candid photo opportunities",
       "Hot lunch and warm drinks during the glacier excursion"
     ],
-    "status": "Custom quote — schedule and services pending confirmation"
+    "status": "Custom photography quote — details and availability confirmed before booking"
   }
 ];
 

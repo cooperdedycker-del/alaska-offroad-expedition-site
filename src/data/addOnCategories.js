@@ -13,6 +13,9 @@ export const ADD_ON_CATEGORIES = [
 function getActivityCategory(item) {
   const category = String(item.category || "").toLowerCase();
   const name = String(item.name || "").toLowerCase();
+  // This listing is a fishing excursion even though "Campground" appears in its name.
+  // Keep the override specific so ordinary campgrounds remain under Lodging.
+  if (item.id === "kingForADay") return "fishing";
   // Accommodation and fishing should not be misfiled as general winter adventures.
   if (["lodging", "camping", "accommodation"].includes(category) || /\b(cabin|lodging|campground|overnight stay|rv spot)\b/.test(name)) return "lodging";
   if (["fishing"].includes(category) || /\b(fishing|angling)\b/.test(name)) {

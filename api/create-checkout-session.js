@@ -1,4 +1,6 @@
+// AOE_PHOTO_DEPOSIT_V1 — local-only safe patch.
 import Stripe from "stripe";
+import { getMasterAddOn } from "../src/data/addOnCatalog.js";
 import { partnerExperienceTotalCents, quotedBookingAmounts } from "../src/data/bookingPricing.mjs";
 import {dayTripSeatTotal,partnerDayTripPrice,partnerDayTripTransport} from "../src/data/dayTripPricing.mjs";
 import { google } from "googleapis";
@@ -184,6 +186,23 @@ async function createUnifiedCheckout(req, res) {
     return res.status(400).json({error:"Invalid experiences selection."});
   const season = getOperatingSeason(arrivalDate);
   const dayTrip = nights === 0; // Day trip in either season
+  // Photography deposit is server-owned. Never trust browser-submitted dollar amounts.
+  const photographyId = typeof booking.photographyId === "string" ? booking.photographyId.trim() : "";
+  const photographyOption = photographyId ? getMasterAddOn(photographyId) : null;
+  if (photographyId && (!photographyOption || photographyOption.kind !== "photography" ||
+      photographyOption.bookingMode !== "deposit" || photographyOption.tripBuilder === false)) {
+    return res.status(400).json({error:"The selected photography option is unavailable."});
+  }
+  if (photographyOption && Array.isArray(photographyOption.availableMonths) && photographyOption.availableMonths.length) {
+    const months = photographyOption.availableMonths.map(Number);
+    const hasPhotoDate = Array.from({length:nights+1}, (_,i)=>datePlusDays(arrivalDate,i))
+      .some(day=>months.includes(Number(day.slice(5,7))));
+    if (!hasPhotoDate) return res.status(400).json({error:"This photography experience is not offered for your selected dates."});
+  }
+  const photographyDepositCents = photographyOption ? Math.round(Number(photographyOption.photographyDepositDollars) * 100) : 0;
+  if (photographyOption && (!Number.isSafeInteger(photographyDepositCents) || photographyDepositCents !== 50000)) {
+    return res.status(500).json({error:"Photography reservation pricing is unavailable."});
+  }
   if (dayTrip && selectedExperiences.length !== 1) return res.status(400).json({error:"Choose exactly one day-trip experience."});
   if (!season) return res.status(400).json({error:"Operating season is unavailable."});
   // Allow one experience per winter expedition day.
@@ -351,6 +370,8 @@ if (
      });
    } catch (error) { return res.status(400).json({error:"Choose a priced expedition or excursion."}); }
    const { totalCents, discountCents, dueNowCents: amountDueCents, balanceDueCents: remainingCents } = quote;
+   const chargeTodayCents = amountDueCents + photographyDepositCents;
+   const knownCostCents = totalCents + photographyDepositCents;
    if (discountCents) lineItems.push({name:"Extended-stay AOE discount",amount:-discountCents/100});
   // Customer arrival and departure are both reserved; departure remains blocked until the customer leaves.
   const lastBlockedDay = departureDate;
@@ -393,8 +414,9 @@ if (
     passengers:String(dayTrip ? guests - Number(driverCount) : (selectedExperiences.includes("winter-knik-glacier") ? guests - Number(driverCount) : Math.max(0,guests - 1))),
     totalGuests:String(guests), trailLevel:dayTrip && (selectedExperiences.includes("aoe-summer-guided-day-trip") || selectedExperiences.includes("winter-knik-glacier")) ? String(booking.trailLevel || "") : "", lodgingPreference:dayTrip ? "Not included for standalone day trip" : "AOE lodging included",
     lodgingNotes:dayTrip ? "No overnight stay" : "Included with AOE vacation rate",
-    lodgingNights:"0",lodgingTotal:"0.00",selectedExcursions:selectedNames.slice(0,450),
-    totalEstimate:(totalCents/100).toFixed(2),depositPaid:(amountDueCents/100).toFixed(2),paymentAmount:(amountDueCents/100).toFixed(2),
+    lodgingNights:"0",lodgingTotal:"0.00",selectedExcursions:[selectedNames,photographyOption ? `${photographyOption.name} — $500 photography deposit; final photography balance to be agreed` : ""].filter(Boolean).join("; ").slice(0,450),
+    totalEstimate:(knownCostCents/100).toFixed(2),depositPaid:(chargeTodayCents/100).toFixed(2),paymentAmount:(chargeTodayCents/100).toFixed(2),
+    photographyId:photographyId.slice(0,100),photographyName:String(photographyOption?.name || "").slice(0,200),photographyDeposit:(photographyDepositCents/100).toFixed(2),
     balanceDue:(remainingCents/100).toFixed(2),balanceDueDate:datePlusDays(arrivalDate,-14),
     adventureTotal:(base/1).toFixed(2),extendedStayDiscount:(discountCents/100).toFixed(2),addOnTotal:(excursionTotal/1).toFixed(2),partnerTransportTotal:transferTotal.toFixed(2),
     guestNotes:String(guestInfo.notes || "").slice(0,450),
@@ -407,16 +429,16 @@ if (
   const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
   const siteUrl = process.env.SITE_URL || "http://localhost:5173";
   const session = await stripe.checkout.sessions.create({
-    mode:"payment", allow_promotion_codes:true, customer_email:guestInfo.email.trim(),
+    mode:"payment", allow_promotion_codes:!photographyOption, customer_email:guestInfo.email.trim(),
     client_reference_id:`aoe-${arrivalDate}-${departureDate}`,
-    line_items:[{quantity:1,price_data:{currency:"usd",unit_amount:amountDueCents,
-      product_data:{name:fullPaymentRequired ? `${metadata.packageName} — Full Payment` : `${metadata.packageName} — 25% Deposit`,
-        description:`Priced trip total $${(totalCents/100).toFixed(2)}; balance $${(remainingCents/100).toFixed(2)}${details.some(x=>x.pricingTBD) ? "; TBD excursions excluded" : ""}`}}}],
+    line_items:[{quantity:1,price_data:{currency:"usd",unit_amount:chargeTodayCents,
+      product_data:{name:photographyOption ? `${metadata.packageName} + $500 Photography Deposit` : (fullPaymentRequired ? `${metadata.packageName} — Full Payment` : `${metadata.packageName} — 25% Deposit`),
+        description:photographyOption ? `Known costs $${(knownCostCents/100).toFixed(2)} (includes photography deposit $${(photographyDepositCents/100).toFixed(2)}); remaining trip balance $${(remainingCents/100).toFixed(2)}; final photography balance confirmed later${details.some(x=>x.pricingTBD) ? "; unpriced partner excursions excluded" : ""}` : `Priced trip total $${(totalCents/100).toFixed(2)}; balance $${(remainingCents/100).toFixed(2)}${details.some(x=>x.pricingTBD) ? "; TBD excursions excluded" : ""}`}}}],
     metadata,
     success_url:`${siteUrl}/reservation-confirmed?booking=unified&session_id={CHECKOUT_SESSION_ID}`,
     cancel_url:`${siteUrl}/plan-your-trip?checkout=cancelled`,
   });
-  return res.status(200).json({url:session.url,pricing:{total:totalCents/100,amountDue:amountDueCents/100,
+  return res.status(200).json({url:session.url,pricing:{total:knownCostCents/100,amountDue:chargeTodayCents/100,photographyDeposit:photographyDepositCents/100,
     balanceDue:remainingCents/100,fullPaymentRequired,lineItems}});
 }
 

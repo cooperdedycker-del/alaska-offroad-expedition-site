@@ -1,8 +1,13 @@
+// AOE_STEP_ONE_SIMPLE_SEATS_V1
+// AOE_PHOTO_DEPOSIT_V1 — local-only safe patch.
 import ExperienceDetailsModal from "../components/ExperienceDetailsModal";
+import ExcursionListingCard from "../components/ExcursionListingCard";
 import SummerAddOnExplorer from "../components/SummerAddOnExplorer";
 import WinterAddOnExplorer from "../components/WinterAddOnExplorer";
+import SimpleCategoryExplorer from "../components/SimpleCategoryExplorer";
+import GuidedAddOnFlow from "../components/GuidedAddOnFlow";
 import TripQuoteModal from "../components/TripQuoteModal";
-import { photographyAddOns } from "../data/addOnCatalog.js";
+import { photographyAddOns } from "../data/photographyChoices.js";
 import { useState, useEffect, useRef } from "react";
 import { partnerExperienceTotalCents, extendedStayDiscountRate } from "../data/bookingPricing.mjs";
 import { dayTripSeatTotal, partnerDayTripPrice, partnerDayTripTransport, DAY_TRIP_DRIVER_RATES, DAY_TRIP_PASSENGER_RATES } from "../data/dayTripPricing.mjs";
@@ -335,6 +340,8 @@ const secondaryButton = `
   hover:bg-white/10
 `;
 
+const resetTripButtonStyle = "rounded-xl border border-red-400/40 bg-red-500/5 px-4 py-3 text-sm font-semibold text-red-200 transition hover:bg-red-500/15";
+
 // Short display labels are presentation-only; booking IDs remain unchanged.
 const EXPERIENCE_SHORT_NAMES = {
   "winter-knik-glacier": "Knik Glacier 4x4",
@@ -366,6 +373,197 @@ function getExperienceTeaser(experience) {
 /* =====================================================
    MAIN PLAN YOUR TRIP COMPONENT
 ===================================================== */
+// Step 3 is a planning preview. Excursion dates are assigned provisionally;
+// the guide confirms the actual order with each provider after booking.
+function buildBaselineItinerary({ arrivalDate, departureDate, dayTripOnly, tripSeason,
+  hasKnik, selectedExperiences, selectedPartnerExperiences, expeditionStyle }) {
+  const first = parseDate(arrivalDate);
+  const last = parseDate(departureDate);
+  if (!first || !last || last < first) return [];
+  const dayCount = Math.min(367, Math.round((last.getTime() - first.getTime()) / 86400000) + 1);
+  const days = [];
+  const lodging = tripSeason === "winter"
+    ? "AOE Airbnb lodging included"
+    : expeditionStyle === "tagAlong"
+      ? "Lodging arranged separately (not included with tag-along)"
+      : "AOE lodging or camping included; overnight locations coordinated with your guide";
+
+  for (let index = 0; index < dayCount; index += 1) {
+    const date = addDays(first, index).toISOString().slice(0, 10);
+    const overnight = !dayTripOnly && index < dayCount - 1 ? lodging : null;
+    let title = "";
+    let description = "";
+    let type = "wheeling";
+
+    if (dayTripOnly) {
+      const selectedPartner = selectedPartnerExperiences[0];
+      const isKnik = selectedExperiences.includes("winter-knik-glacier");
+      const isSummerWheeling = selectedExperiences.includes(SUMMER_OFFROAD_DAY_ID);
+      if (isKnik) {
+        type = "knik";
+        title = "Knik Glacier Jeep Expedition";
+        description = "Drive or ride in an AOE Jeep on the guided off-road journey toward Knik Glacier. Explore the glacier area with hot lunch and warm drinks, as conditions allow.";
+      } else if (isSummerWheeling) {
+        title = "Guided Alaska Jeep Wheeling";
+        description = "Drive or ride in an AOE Jeep. Your guide plans scenic trails, off-road terrain and photo stops around your group and the conditions.";
+      } else if (selectedPartner) {
+        type = "excursion";
+        title = selectedPartner.name;
+        description = "Enjoy your selected partner excursion. AOE will coordinate transportation and meeting details; availability and timing are confirmed with the provider. Off-road wheeling is not included in a standalone partner day trip.";
+      } else {
+        title = "Your Selected Day Trip";
+        description = "Choose your day-trip activity in Step 2 to complete the itinerary.";
+      }
+    } else if (index === 0) {
+      type = "arrival";
+      title = "Arrival & Settle In";
+      description = expeditionStyle === "tagAlong" && tripSeason === "summer"
+        ? "Arrive in Alaska, meet your guide and review your route. Arrange your own overnight accommodations for the tag-along expedition."
+        : "Arrive in Alaska, meet your guide, get oriented with the expedition and settle into your lodging. Airport pickup is included where provided in your trip package.";
+    } else if (index === dayCount - 1) {
+      type = "departure";
+      title = "Departure Day";
+      description = expeditionStyle === "tagAlong" && tripSeason === "summer"
+        ? "Wrap up your adventure and head home. Airport transfers are not included with the tag-along option."
+        : "Check out, pack up and travel home. Your guide will coordinate any included airport drop-off.";
+    } else {
+      const adventureIndex = index - 1;
+      const hasWinterKnikDay = tripSeason === "winter" && hasKnik;
+      if (hasWinterKnikDay && adventureIndex === 0) {
+        type = "knik";
+        title = "Knik Glacier 4x4 Adventure";
+        description = "Explore Alaska's backcountry by Jeep on the guided off-road route toward Knik Glacier. Glacier-area stops, a hot lunch and warm drinks are included when conditions permit.";
+      } else {
+        const partnerIndex = adventureIndex - (hasWinterKnikDay ? 1 : 0);
+        const selectedPartner = selectedPartnerExperiences[partnerIndex];
+        if (selectedPartner) {
+          type = "excursion";
+          title = selectedPartner.name;
+          description = "Your selected add-on experience with a local partner. We plan scenic travel between stops and guided Jeep wheeling along the way when routing, weather and the excursion schedule allow.";
+        } else {
+          title = "Guided Jeep Wheeling & Exploring";
+          description = "Head into Alaska's backcountry with your guide. Enjoy off-road trails, scenic stops and exploring along the way, with routes chosen for your group and conditions.";
+        }
+      }
+    }
+    days.push({ date, dayNumber: index + 1, title, description, type, overnight });
+  }
+  return days;
+}
+
+function StepThreeItinerary({ arrivalDate, departureDate, guestCount, driverCount,
+  tripSeason, dayTripOnly, expeditionStyle, hasKnik, selectedExperiences,
+  selectedPartnerExperiences, experienceParticipants, setExperienceParticipants,
+  selectedPhotographyId, onBack, onReset, onContinue, canContinue }) {
+  const days = buildBaselineItinerary({ arrivalDate, departureDate, dayTripOnly,
+    tripSeason, hasKnik, selectedExperiences, selectedPartnerExperiences, expeditionStyle });
+  const photography = photographyAddOns.find(item => item.id === selectedPhotographyId);
+  const passengerCount = Math.max(0, Number(guestCount) - Number(driverCount));
+  const lodgingSummary = dayTripOnly
+    ? "No overnight stay on a single-day trip"
+    : tripSeason === "winter"
+      ? "Airbnb lodging included with your multi-day winter expedition"
+      : expeditionStyle === "tagAlong"
+        ? "Lodging not included with your own-rig tag-along trip"
+        : "AOE lodging or camping included with your expedition";
+
+  return (
+    <main className="w-full min-w-0 px-4 pb-32 pt-10">
+      <div className="mb-8 text-center">
+        <p className="text-sm font-bold uppercase tracking-widest text-orange-400">Step 3 — Your Itinerary</p>
+        <h1 className="mt-3 text-3xl font-extrabold sm:text-4xl">Your Alaska Adventure, Day by Day</h1>
+        <p className="mx-auto mt-3 max-w-3xl text-neutral-300">
+          Here's a starting itinerary built from your travel dates and selected experiences. We'll take care of the planning so you can enjoy the adventure.
+        </p>
+        <p className="mt-3 text-sm font-semibold text-orange-200">
+          {formatDate(arrivalDate)}{arrivalDate !== departureDate ? ` – ${formatDate(departureDate)}` : ""} · {guestCount} {Number(guestCount) === 1 ? "guest" : "guests"} · {driverCount} {Number(driverCount) === 1 ? "driver" : "drivers"} · {passengerCount} {passengerCount === 1 ? "passenger" : "passengers"}
+        </p>
+      </div>
+
+      <section aria-label="What's included in your plan" className="mb-6 rounded-2xl border border-orange-400/30 bg-orange-500/10 p-5 sm:p-6">
+        <h2 className="text-lg font-extrabold text-white">Your trip at a glance</h2>
+        <div className="mt-3 grid gap-3 text-sm text-neutral-200 sm:grid-cols-2">
+          <p><strong className="text-white">Overnight stays:</strong> {lodgingSummary}</p>
+          <p><strong className="text-white">Wheeling:</strong> {dayTripOnly && selectedPartnerExperiences.length ? "Not included with a standalone partner tour" : "Guided Jeep trails and backcountry exploration planned around your adventures"}</p>
+          {!dayTripOnly && tripSeason === "winter" && hasKnik && <p><strong className="text-white">Knik Glacier:</strong> Included winter Jeep expedition with lunch and warm drinks</p>}
+          {selectedPartnerExperiences.length > 0 && <p><strong className="text-white">Additional excursions:</strong> {selectedPartnerExperiences.map(item => item.name).join(" · ")}</p>}
+          {photography && <p><strong className="text-white">Photography:</strong> {photography.name} · $500 reservation deposit; timing and coverage coordinated after booking</p>}
+        </div>
+      </section>
+
+      <section aria-label="Your suggested day-by-day itinerary" className="space-y-3">
+        {days.map(day => (
+          <article key={day.date} className={`overflow-hidden rounded-2xl border bg-neutral-900/85 ${day.type === "knik" ? "border-orange-400/50" : "border-white/15"}`}>
+            <div className="flex items-start gap-4 p-4 sm:gap-5 sm:p-5">
+              <div className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-xl border border-orange-400/30 bg-orange-500/10 text-orange-200">
+                <span className="text-[10px] font-bold uppercase">Day</span>
+                <span className="text-xl font-extrabold leading-none">{day.dayNumber}</span>
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-bold uppercase tracking-wide text-orange-300">{formatDate(day.date)}</p>
+                <h3 className="mt-1 text-lg font-extrabold text-white sm:text-xl">{day.title}</h3>
+                <p className="mt-2 text-sm leading-6 text-neutral-300">{day.description}</p>
+                {day.overnight && <p className="mt-3 border-t border-white/10 pt-3 text-xs font-semibold text-neutral-300">Overnight: {day.overnight}</p>}
+              </div>
+            </div>
+          </article>
+        ))}
+      </section>
+
+      <p className="mt-5 rounded-xl border border-white/15 bg-neutral-900/60 p-4 text-sm leading-6 text-neutral-300">
+        <strong className="text-white">Your itinerary is flexible.</strong> These are suggested days, not confirmed partner reservations or guaranteed routes. Your guide will confirm the final excursion order, lodging arrangements, trail access and travel times based on availability, weather and conditions.
+      </p>
+
+      {selectedPartnerExperiences.length > 0 && (
+        <section className="mt-7 rounded-2xl border border-white/15 bg-neutral-900 p-5 sm:p-6">
+          <h2 className="text-lg font-extrabold">Who's joining the excursions?</h2>
+          <p className="mt-2 text-sm text-neutral-300">We assume all guests are joining each excursion. If fewer people will participate, update their number below so the estimate can adjust where applicable.</p>
+          <div className="mt-5 space-y-4">
+            {selectedPartnerExperiences.map(experience => {
+              const isLodging = ["lodging", "camping", "accommodation"].includes(String(experience.category || "").toLowerCase());
+              const unit = experience.publishedPriceUnit;
+              const participantCount = Math.max(1, Math.min(Number(guestCount), Number(experienceParticipants[experience.id] ?? guestCount)));
+              return (
+                <div key={experience.id} className="rounded-xl border border-white/10 bg-neutral-800 p-4">
+                  <h3 className="font-bold text-white">{experience.name}</h3>
+                  {isLodging ? (
+                    <p className="mt-2 text-sm text-neutral-300">Overnight arrangements and availability will be coordinated with the provider.</p>
+                  ) : (
+                    <>
+                      <label className="mt-3 block text-sm" htmlFor={`participants-${experience.id}`}>Number of guests participating</label>
+                      <select id={`participants-${experience.id}`} value={participantCount}
+                        onChange={event => setExperienceParticipants(current => ({...current, [experience.id]: Number(event.target.value)}))}
+                        className="mt-2 w-full max-w-xs rounded-xl border border-white/20 bg-neutral-900 px-4 py-3 text-white">
+                        {Array.from({length:Number(guestCount)},(_,index)=>index+1).map(count=><option key={count} value={count}>{count} {count===1?"guest":"guests"}</option>)}
+                      </select>
+                      <p className="mt-2 text-xs text-neutral-400">
+                        {unit === "perPerson" ? "Per-person pricing updates with this number."
+                          : unit === "perVehicle" ? "Vehicle pricing is separate from guest count; vehicle capacity requires confirmation."
+                          : unit === "perCharter" ? "Private charter capacity will be confirmed."
+                          : "The provider will confirm the final price and availability."}
+                      </p>
+                    </>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      <div className="fixed bottom-0 left-0 right-0 z-50 border-t border-white/10 bg-neutral-950/95 px-4 py-4 backdrop-blur">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" onClick={onBack} className={secondaryButton}>← Back</button>
+            <button type="button" onClick={onReset} className={resetTripButtonStyle}>↻ Reset Trip</button>
+          </div>
+          <button type="button" onClick={onContinue} disabled={!canContinue} className={primaryButton}>Continue to Guest Details →</button>
+        </div>
+      </div>
+    </main>
+  );
+}
+
 function TripEstimateSidebar({
   experiencePriceItems,
   experienceSubtotal,
@@ -417,8 +615,9 @@ guestCount,
 
       <div className="flex justify-between gap-3">
         <span>
-          {summerExpeditionDays} Expedition Nights ×
-          ${summerDailyRate.toLocaleString()}
+          {expeditionStyle === "rideAlong"
+            ? `${Number(guestCount)} passenger${Number(guestCount) === 1 ? "" : "s"} × ${summerExpeditionDays} days × $500`
+            : `${summerExpeditionDays} expedition days × $${summerDailyRate.toLocaleString()}`}
         </span>
 
         <span>
@@ -430,7 +629,7 @@ guestCount,
         <div className="flex justify-between gap-3">
           <span>
             {summerAdditionalPassengers} Additional Guest(s) ×
-            {summerExpeditionDays} Nights × $200
+            {summerExpeditionDays} Days × $300
           </span>
 
           <span>
@@ -522,7 +721,6 @@ guestCount,
 
     <span className="font-bold">
       ${experienceSubtotal.toLocaleString()}
-      {hasUnpricedExperiences ? "+" : ""}
     </span>
   </div>
 )}
@@ -559,7 +757,6 @@ guestCount,
 
     <span className="text-2xl font-extrabold text-orange-400">
       ${totalTripEstimate.toLocaleString()}
-      {hasUnpricedExperiences ? "+" : ""}
     </span>
   </div>
 
@@ -612,6 +809,7 @@ export default function PlanYourTrip() {
   const [quoteOpen, setQuoteOpen] = useState(false);
   const [trailLevel, setTrailLevel] = useState("");
   const [selectedPhotographyId, setSelectedPhotographyId] = useState(() => new URLSearchParams(window.location.search).get("photography") || "");
+  const [dayPhotoOpen, setDayPhotoOpen] = useState(() => Boolean(new URLSearchParams(window.location.search).get("photography")));
 
   // Read the package selected from the homepage
   const [searchParams] = useSearchParams();
@@ -634,7 +832,8 @@ export default function PlanYourTrip() {
 
   // STEP 1: Dates and guests
   // STEP 2: Choose adventure
-  // STEP 3: Existing booking form
+  // STEP 3: Day-by-day itinerary
+  // STEP 4: Guest details and checkout
 
   const [step, setStep] = useState(1);
   const [draftReady, setDraftReady] = useState(false);
@@ -642,7 +841,7 @@ export default function PlanYourTrip() {
   const [exitDestination, setExitDestination] = useState(null);
   const navigationApprovedRef = useRef(false);
 
-// STEP 3 — EXPERIENCE CUSTOMIZATION
+// Trip configuration retained for itinerary and checkout
 
 const [expeditionStyle, setExpeditionStyle] = useState("selfDrive");
 const [activityDate, setActivityDate] = useState("");
@@ -662,11 +861,11 @@ const [jeepRentalVehicles, setJeepRentalVehicles] = useState(1);
 // Partner experience participants
 const [experienceParticipants, setExperienceParticipants] = useState({});
 
-// Step 4 — Lodging and additional experiences
+// Legacy optional-service state retained for backwards-compatible drafts
 const [lodgingNights, setLodgingNights] = useState(0);
 const [selectedAddOns, setSelectedAddOns] = useState([]);
 
-// Step 5 — Guest information and review
+// Guest information and checkout
 const [guestInfo, setGuestInfo] = useState({
   name: "",
   email: "",
@@ -742,11 +941,17 @@ useEffect(() => {
       const record = JSON.parse(raw);
       if (record?.updatedAt && Date.now() - record.updatedAt <= 24 * 60 * 60 * 1000 && record.data) {
         const d = record.data;
-        if (Number.isInteger(d.step) && d.step >= 1 && d.step <= 5) setStep(d.step);
+        // Migrate drafts from the previous five-step flow:
+        // old Step 4 (duplicate review) -> Step 3 (itinerary);
+        // old Step 5 (guest details) -> Step 4 (guest details).
+        if (Number.isInteger(d.step)) {
+          const restoredStep = d.flowVersion === 4 ? d.step : d.step === 5 ? 4 : d.step === 4 ? 3 : d.step;
+          if (restoredStep >= 1 && restoredStep <= 4) setStep(restoredStep);
+        }
         if (typeof d.expeditionStyle === "string") setExpeditionStyle(d.expeditionStyle);
         if (["", "1", "2", "3"].includes(d.trailLevel)) setTrailLevel(d.trailLevel);
         if (typeof d.activityDate === "string") setActivityDate(d.activityDate);
-        if (Number.isInteger(d.driverCount)) setDriverCount(d.driverCount);
+        if (Number.isInteger(d.driverCount)) setDriverCount(Math.max(0, Math.min(1, d.driverCount)));
         if (Number.isInteger(d.customerRigs)) setCustomerRigs(d.customerRigs);
         if (Number.isInteger(d.customExpeditionDays)) setCustomExpeditionDays(d.customExpeditionDays);
         if (typeof d.lodgingOption === "string") setLodgingOption(d.lodgingOption);
@@ -788,6 +993,7 @@ useEffect(() => {
     window.sessionStorage.setItem(DRAFT_KEY, JSON.stringify({
       updatedAt: Date.now(),
       data: {
+        flowVersion: 4,
         step, expeditionStyle, activityDate, trailLevel, driverCount, customerRigs,
         customExpeditionDays, lodgingOption, selectedLodgingDates,
         transportationOption, jeepRentalDays, jeepRentalVehicles,
@@ -897,12 +1103,12 @@ const tripSeason = getOperatingSeason(arrivalDate);
 const photographyForTrip = photographyAddOns.filter(item => !arrivalDate || item.season === "year-round" ||
   (Array.isArray(item.availableMonths) && item.availableMonths.includes(Number(arrivalDate.slice(5,7)))));
 useEffect(() => {
-  if (selectedPhotographyId && (dayTripOnly || (arrivalDate && !photographyForTrip.some(x => x.id === selectedPhotographyId)))) {
+  if (selectedPhotographyId && arrivalDate && !photographyForTrip.some(x => x.id === selectedPhotographyId)) {
     setSelectedPhotographyId("");
   }
 }, [selectedPhotographyId, dayTripOnly, arrivalDate]);
-const aoeDayTripSeatsValid = Number(guestCount) >= 1 && Number(guestCount) <= 13 &&
-  Number(driverCount) >= 0 && Number(driverCount) <= 2 &&
+const aoeDayTripSeatsValid = Number(guestCount) >= 1 && Number(guestCount) <= 12 &&
+  Number(driverCount) >= 0 && Number(driverCount) <= 1 &&
   Number(driverCount) <= Number(guestCount) && Number(guestCount) - Number(driverCount) <= 11;
 
 
@@ -1020,12 +1226,13 @@ const summerExpeditionDays = Math.max(0, nights);
 const summerArrivalTotal = 0;
 const summerDepartureTotal = 0;
 
+// Multi-day summer rates only. Day-trip and winter pricing remain unchanged.
 const summerDailyRate =
   expeditionStyle === "tagAlong"
     ? 350
     : expeditionStyle === "rideAlong"
-      ? 350 * Number(guestCount)
-      : SEASONAL_RATES.summer.expeditionDay;
+      ? 500 * Number(guestCount) // $500 per guest/day when everyone rides
+      : SEASONAL_RATES.summer.expeditionDay; // $1,250/day for one driver
 
 const summerAdditionalPassengers =
   tripSeason === "summer" && expeditionStyle === "selfDrive"
@@ -1034,7 +1241,7 @@ const summerAdditionalPassengers =
 
 const summerPassengerTotal =
   summerAdditionalPassengers *
-  SEASONAL_RATES.summer.additionalGuestDay *
+  300 * // $300 per additional guest/day when one AOE guest drives
   summerExpeditionDays;
 
 const summerGuidedDaysTotal =
@@ -1080,7 +1287,7 @@ const experiencePriceItems = selectedExperienceDetails.map(
 
     // One-day summer guided AOE wheeling, using the currently published summer rates.
     else if (experience.id === SUMMER_OFFROAD_DAY_ID) {
-      const drivers = Math.min(Number(driverCount), Number(guestCount), 2);
+      const drivers = Math.min(Number(driverCount), Number(guestCount), 1);
       const passengers = Math.max(0, Number(guestCount) - drivers);
       price = aoeDayTripSeatsValid ? dayTripSeatTotal({ season: "summer", guests: Number(guestCount), drivers }) : 0;
       label = aoeDayTripSeatsValid
@@ -1278,8 +1485,8 @@ function toggleExperience(experienceId) {
   const isSummerDayTrip = dayTripOnly && tripSeason === "summer";
   // Summer day trips with priced experiences go through Stripe, just like winter.
   // A partner with no confirmed published price must first receive an inquiry.
-  // Multi-day summer pricing still assumes one AOE driving seat.
-  const needsCustomQuote = Boolean(selectedPhotographyId) || selectedPartnerExperiences.some(x => x.bookingMode === "quoteOnly") || (dayTripOnly && (hasUnpricedExperiences ||
+  // Multi-day summer supports either one AOE driver or a passenger-only group.
+  const needsCustomQuote = selectedPartnerExperiences.some(x => x.bookingMode === "quoteOnly") || (dayTripOnly && (hasUnpricedExperiences ||
     (!aoeDayTripSeatsValid && selectedExperiences.some(id => id === SUMMER_OFFROAD_DAY_ID || id === "winter-knik-glacier")))) ||
     (tripSeason === "summer" && !dayTripOnly && expeditionStyle === "selfDrive" && driverCount !== 1);
 
@@ -1291,18 +1498,18 @@ function toggleExperience(experienceId) {
   // can continue without additional paid partner excursions.
   const canContinue =
     step === 1
-      ? datesValid && guestsValid && (driverCount >= 0 && driverCount <= Math.min(2, Number(guestCount))) && (!dayTripOnly || (Number(guestCount) - driverCount <= 11 || !selectedExperiences.some(id => id === SUMMER_OFFROAD_DAY_ID || id === "winter-knik-glacier"))) && (tripSeason !== "summer" || dayTripOnly || summerExpeditionDays >= 1)
+      ? datesValid && guestsValid && (driverCount >= 0 && driverCount <= Math.min(1, Number(guestCount))) && (!dayTripOnly || (Number(guestCount) - driverCount <= 11 || !selectedExperiences.some(id => id === SUMMER_OFFROAD_DAY_ID || id === "winter-knik-glacier"))) && (tripSeason !== "summer" || dayTripOnly || summerExpeditionDays >= 1)
       : step === 2
         ? !dayTripOnly || (selectedExperiences.length === 1 && usedAdventureDays === 1 &&
             (!selectedExperiences.some(id => id === SUMMER_OFFROAD_DAY_ID || id === "winter-knik-glacier") || ["1", "2", "3"].includes(trailLevel)))
         : step === 3
           ? (!hasKnik || (
-              driverCount >= 0 && driverCount <= 2 &&
+              driverCount >= 0 && driverCount <= 1 &&
               driverCount <= Number(guestCount) &&
               Number(guestCount) - driverCount <= 11
             )) &&
             (!dayTripOnly || (selectedExperiences.length === 1 && usedAdventureDays === 1))
-          : step === 4;
+          : false;
 
   function selectExperience(value) {
     setSelectedExperience(value);
@@ -1319,6 +1526,7 @@ function toggleExperience(experienceId) {
     if (tripTypeSelected && dayTripOnly === standaloneKnik) return;
     setTripTypeSelected(true);
     setDayTripOnly(standaloneKnik);
+    setExpeditionStyle("selfDrive");
     setDriverCount(standaloneKnik ? 0 : 1);
     setGuestCount(current => Math.min(Number(current), 30));
     setArrivalDate("");
@@ -1353,15 +1561,20 @@ function toggleExperience(experienceId) {
   }
 
   if (step === 3) {
-  setStep(4);
-}
-
-if (step === 4) {
-  setStep(5);
-}
+    // The itinerary is the final review. Go straight to guest details.
+    setStep(4);
+  }
 
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
+
+  // AOE_RESET_TRIP_BUILDER_V1
+  function handleResetTrip() {
+    if (!window.confirm("Reset your trip and clear all selections? This cannot be undone.")) return;
+    navigationApprovedRef.current = true;
+    try { window.sessionStorage.removeItem(DRAFT_KEY); } catch { /* Storage may be blocked. */ }
+    window.location.replace("/plan-your-trip");
+  }
 
   function handleBack() {
     if (step > 1) {
@@ -1378,59 +1591,30 @@ if (step === 4) {
 
   // Shared card for the progressive summer and winter add-on explorers.
   const renderAddOnCard = (experience) => {
-                          const selected = selectedExperiences.includes(experience.id);
-                          let priceLabel = "Price available upon request";
-                           const quote = experience.operator !== "AOE"
-                             ? partnerQuote(experience, guestCount, experienceParticipants[experience.id], dayTripOnly) : null;
-                          const priceInfo = getPartnerPriceInfo(experience);
-                          const needsQuote = experience.operator !== "AOE" && !quote;
-                           if (dayTripOnly && quote) {
-                             priceLabel = `$${quote.price.toLocaleString()} for your selected group · ${quote.label}`;
-                           } else if (priceInfo) {
-                             const unitLabel = priceInfo.unitLabel ? `/${priceInfo.unitLabel}` : {perPerson:"/person",perVehicle:"/vehicle",perCharter:"/charter",perNight:"/night"}[priceInfo.unit];
-                             priceLabel = `From $${priceInfo.customerPrice.toLocaleString("en-US")}${unitLabel} · estimated${quote ? "" : " · confirm before checkout"}`;
-                           } else if (experience.pricingType === "driverPassenger") {
-                             priceLabel = winterIsStandaloneDayTrip
-                               ? `From $${DAY_TRIP_PASSENGER_RATES.winter}/passenger`
-                               : "Included with winter vacation";
-                           }
-
-                          const adventureDaysFull = !dayTripOnly && !selected && usedAdventureDays >= availableAdventureDays;
-                          return (
-                            <article
-                              key={experience.id}
-                              className={`group flex min-w-0 flex-col overflow-hidden rounded-xl border text-left transition ${selected ? "border-orange-400 bg-orange-500/10" : "border-white/15 bg-neutral-900"}`}
-                            >
-                              <div className="relative aspect-video w-full overflow-hidden bg-black">
-                                {experience.image ? (
-                                  <img src={experience.image} alt="" loading="lazy" className="h-full w-full object-contain" />
-                                ) : (
-                                  <div className="flex h-full items-center justify-center px-3 text-center text-xs text-neutral-500">Photo coming soon</div>
-                                )}
-                                <span className={`absolute right-2 top-2 rounded-full px-2 py-1 text-[10px] font-extrabold ${selected ? "bg-orange-500 text-black" : "bg-black/75 text-white"}`}>
-                                  {selected ? "✓ ADDED" : "+ ADD"}
-                                </span>
-                              </div>
-                              <div className="flex flex-1 flex-col p-3">
-                                <p className="truncate text-[10px] font-bold uppercase tracking-wide text-orange-300" title={experience.operator}>
-                                  {experience.operator === "AOE" ? "Alaska Off-Road Expedition" : experience.operator}
-                                </p>
-                                <h4 className="mt-1 min-h-[2.6rem] text-sm font-bold leading-snug text-white sm:text-base">
-                                  {getExperienceShortName(experience)}
-                                </h4>
-                                <p className="mt-1 flex-1 text-xs leading-4 text-neutral-400" style={{display:"-webkit-box",WebkitLineClamp:2,WebkitBoxOrient:"vertical",overflow:"hidden"}}>
-                                  {getExperienceTeaser(experience)}
-                                </p>
-                                <div className="mt-3 border-t border-white/10 pt-2 text-xs font-bold text-white">
-                                  {priceLabel}
-                                </div>
-                                <button type="button" onClick={() => setDetailExperience(experience)} className="mt-3 w-full rounded-lg border border-white/30 px-2 py-2 text-xs font-bold text-white hover:bg-white/10">View Details</button>
-                                <button type="button" onClick={() => toggleExperience(experience.id)} disabled={adventureDaysFull} aria-pressed={selected} className="mt-2 w-full rounded-lg border border-orange-400/60 bg-orange-500/10 px-2 py-2 text-xs font-bold text-orange-200 hover:bg-orange-500/20 disabled:cursor-not-allowed disabled:opacity-40">
-                                  {selected ? "✓ Selected — Remove" : adventureDaysFull ? "All adventure days scheduled" : dayTripOnly ? "Choose this tour" : needsQuote ? "+ Add · price pending" : "+ Add to trip"}
-                                </button>
-                              </div>
-                            </article>
-                          );
+    const selected = selectedExperiences.includes(experience.id);
+    const quote = experience.operator !== "AOE"
+      ? partnerQuote(experience, guestCount, experienceParticipants[experience.id], dayTripOnly) : null;
+    const priceInfo = getPartnerPriceInfo(experience);
+    let priceLabel = "Price available on request";
+    if (dayTripOnly && quote) {
+      priceLabel = `$${quote.price.toLocaleString()} for your selected group · ${quote.label}`;
+    } else if (priceInfo) {
+      const unit = priceInfo.unitLabel ? `/${priceInfo.unitLabel}` : {perPerson:"/person",perVehicle:"/vehicle",perCharter:"/charter",perNight:"/night"}[priceInfo.unit] || "";
+      priceLabel = `From $${priceInfo.customerPrice.toLocaleString("en-US")}${unit} · estimated`;
+    }
+    const full = !dayTripOnly && !selected && usedAdventureDays >= availableAdventureDays;
+    return (
+      <ExcursionListingCard
+        key={experience.id}
+        item={experience}
+        priceLabel={priceLabel}
+        selected={selected}
+        disabled={full}
+        onViewDetails={() => setDetailExperience(experience)}
+        onSelect={() => toggleExperience(experience.id)}
+        selectLabel={selected ? "✓ Selected — remove" : full ? "All adventure days scheduled" : dayTripOnly ? "Choose this tour" : quote ? "Add to my trip" : "Add — price pending"}
+      />
+    );
   };
 
   const quoteSelectedNames = selectedExperiences.map(id => {
@@ -1438,7 +1622,7 @@ if (step === 4) {
     return experiences.find(ex => ex.id === id)?.name || id;
   });
   const quoteSummary = [
-    `Planning step: ${step} of 5`,
+    `Planning step: ${step} of 4`,
     `Trip type: ${tripTypeSelected ? (dayTripOnly ? "Day Trip" : "Multi-Day Trip") : "Not chosen yet"}`,
     `Season: ${tripSeason || "Not determined yet"}`,
     `Requested dates: ${arrivalDate || "Not chosen"}${departureDate && departureDate !== arrivalDate ? ` to ${departureDate}` : ""}`,
@@ -1446,7 +1630,7 @@ if (step === 4) {
     `Driving style: ${expeditionStyle === "tagAlong" && !dayTripOnly ? `Own vehicle / ${customerRigs} rig(s)` : dayTripOnly ? "AOE guided or partner day trip" : expeditionStyle}`,
     `Requested trail difficulty: ${dayTripOnly && selectedExperiences.some(id => id === SUMMER_OFFROAD_DAY_ID || id === "winter-knik-glacier") ? `Level ${trailLevel || "not chosen"}` : "Not applicable"}`,
     `Experiences: ${quoteSelectedNames.length ? quoteSelectedNames.join("; ") : "None selected yet"}`,
-    `Photography / elopement: ${photographyAddOns.find(x => x.id === selectedPhotographyId)?.name || "Not selected"} — custom quote only`,
+    `Photography / elopement: ${photographyAddOns.find(x => x.id === selectedPhotographyId)?.name || "Not selected"}${selectedPhotographyId ? " — $500 deposit charged at booking; remaining photography price confirmed afterward" : ""}`,
     ...selectedPartnerExperiences.map(ex => `${ex.name} participants: ${experienceParticipants[ex.id] || guestCount}`),
     `Lodging selection: ${lodgingOption}; nights requested: ${selectedLodgingDates.length}`,
     `Airport transportation: ${transportationOption}`,
@@ -1544,119 +1728,26 @@ if (step === 4) {
         <div className="min-w-0">
 
       {step === 3 ? (
-        <main className="w-full min-w-0 px-4 pb-32 pt-10">
-          <div className="mb-8 text-center">
-            <div className="text-sm font-bold uppercase tracking-widest text-orange-400">Step 3 — Customize Your Trip</div>
-            <h1 className="mt-3 text-4xl font-extrabold">{dayTripOnly ? "Your Day Trip Details" : "Your Expedition Details"}</h1>
-            <p className="mt-3 text-neutral-300">{dayTripOnly && tripSeason === "summer" && selectedExperiences.includes(SUMMER_OFFROAD_DAY_ID) ? "We'll use your experience level and preferences to plan the right trails together. You can add your preferences in Step 5 or request a quote now." : "We'll coordinate the activity schedule and travel logistics. No need to choose excursion dates."}</p>
-          </div>
-
-          <div className="space-y-6">
-            {tripSeason === "summer" && !dayTripOnly && (
-              <section className="rounded-3xl border border-orange-400/30 bg-orange-500/10 p-6">
-                <h2 className="text-2xl font-bold">Your Summer Expedition</h2>
-                <p className="mt-3 text-neutral-200">{summerExpeditionDays} full guided expedition days, {guestCount} traveler(s).</p>
-                <p className="mt-3 text-sm text-neutral-300">
-                  {expeditionStyle === "tagAlong"
-                    ? "You'll follow your guide in your own off-road vehicle. Airbnb, airport transfers, and vehicle rental are not included."
-                    : "Guided expedition vehicle use, overnight arrangements at AOE lodging or campsites, and airport pickup/drop-off are included in your expedition price."}
-                </p>
-                <p className="mt-4 font-extrabold text-orange-300">${summerExpeditionTotal.toLocaleString()} base expedition</p>
-              </section>
-            )}
-
-            {hasKnik && tripSeason === "winter" && (
-              <section className="rounded-3xl border border-white/10 bg-neutral-900 p-6">
-                <h2 className="text-2xl font-bold">Winter Knik Glacier — Drive or Ride</h2>
-                <p className="mt-2 text-neutral-400">Drive an AOE Jeep while following your guide in another vehicle, or ride as a passenger.</p>
-                <label className="mt-5 block font-semibold" htmlFor="knik-drivers">{winterIsStandaloneDayTrip ? "Number of drivers — $695 each" : "Number of drivers — included"}</label>
-                <select id="knik-drivers" value={Math.min(driverCount, Number(guestCount), 2)}
-                  onChange={(event) => setDriverCount(Number(event.target.value))}
-                  className="mt-2 w-full max-w-xs rounded-xl border border-white/20 bg-neutral-800 px-4 py-4">
-                  {Array.from({length: Math.min(2, Number(guestCount)) + 1}, (_, index) => index).map(count =>
-                    <option value={count} key={count}>{count} driver(s)</option>)}
-                </select>
-                <p className="mt-4 text-neutral-300">{winterIsStandaloneDayTrip ? "Passengers — $350 each" : "Passengers — included"}: <strong>{Math.max(0, Number(guestCount) - driverCount)}</strong></p>
-                <p className="mt-3 text-sm text-neutral-400">{winterIsStandaloneDayTrip ? "Standalone Knik pricing applies with no daily expedition fee." : "Knik is included at no additional charge with your multi-day winter expedition."} Hot lunch and glacier exploration are included. Passenger and driver capacity are subject to confirmation.</p>
-              </section>
-            )}
-
-            {selectedPartnerExperiences.length > 0 && (
-              <section className="rounded-3xl border border-white/10 bg-neutral-900 p-6">
-                <h2 className="text-2xl font-bold">Partner Experience Participants</h2>
-                <p className="mt-2 text-neutral-400">Choose how many guests will participate in each add-on. We'll arrange their dates with the providers.</p>
-                <div className="mt-5 space-y-4">
-                  {selectedPartnerExperiences.map((experience) => {
-                    const isLodging = ["lodging", "camping", "accommodation"].includes(String(experience.category || "").toLowerCase());
-                    const unit = experience.publishedPriceUnit;
-                    const participantCount = Math.max(1, Math.min(Number(guestCount), Number(experienceParticipants[experience.id] ?? guestCount)));
-                    return (
-                    <div key={experience.id} className="rounded-xl border border-white/10 bg-neutral-800 p-4">
-                      <div className="font-bold">{experience.name}</div>
-                      {isLodging ? (
-                        <p className="mt-3 text-sm text-neutral-300">Lodging / overnight stay — availability and the number of nights will be confirmed with the provider. This is not a per-person activity.</p>
-                      ) : (
-                        <>
-                          <label className="mt-3 block text-sm" htmlFor={`participants-${experience.id}`}>Guests participating in this excursion</label>
-                          <select id={`participants-${experience.id}`}
-                            value={participantCount}
-                            onChange={(e) => setExperienceParticipants(current => ({...current, [experience.id]: Number(e.target.value)}))}
-                            className="mt-2 w-full max-w-xs rounded-xl border border-white/20 bg-neutral-900 px-4 py-3">
-                            {Array.from({length: Number(guestCount)}, (_, i) => i + 1).map(n => <option key={n} value={n}>{n} guest{n === 1 ? "" : "s"}</option>)}
-                          </select>
-                          <p className="mt-2 text-xs text-neutral-400">
-                            {unit === "perPerson" ? "Price estimate updates per participant when a published rate is available."
-                              : unit === "perVehicle" ? "Provider prices this excursion per vehicle; guest count is for planning. Vehicle capacity requires confirmation."
-                              : unit === "perCharter" ? "Provider prices this excursion per charter; guest count is for planning. Capacity requires confirmation."
-                              : "Price pending confirmation — the guest count helps us request the correct quote."}
-                          </p>
-                        </>
-                      )}
-                    </div>
-                    );
-                  })}
-                </div>
-              </section>
-            )}
-
-            {tripSeason === "winter" && (
-              <section className="rounded-3xl border border-orange-400/30 bg-orange-500/10 p-6">
-                <h2 className="text-2xl font-bold">Your Winter AOE Vacation</h2>
-                    {winterIsStandaloneDayTrip ? (
-                  <p className="mt-3 text-neutral-200">Standalone winter day trip: no multi-day vacation charge. Choose one guided Knik Glacier adventure or partner excursion. Standalone partner excursions include $350 round-trip transportation for each group of up to four guests.</p>
-                ) : (
-                  <>
-                    <p className="mt-3 text-neutral-200">{winterExpeditionDays} expedition day(s) × ${SEASONAL_RATES.winter.expeditionDay.toLocaleString()} for the first guest + {winterAdditionalGuests} additional guest(s) × ${SEASONAL_RATES.winter.additionalGuestDay.toLocaleString()}/day = ${winterBaseTotal.toLocaleString()}</p>
-                    <p className="mt-2 text-sm text-neutral-300">AOE lodging, the expedition Jeep and transportation are included. There is no separate nightly lodging, Jeep rental or airport transfer charge.</p>
-                  </>
-                )}
-                {winterPartnerTransportationTotal > 0 && (
-                  <p className="mt-3 text-sm text-orange-200">Partner round-trip transportation: {Math.ceil(Number(guestCount) / 4)} vehicle group(s) × $350 = ${winterPartnerTransportationTotal.toLocaleString()}.</p>
-                )}
-              </section>
-            )}
-          </div>
-
-          <div className="fixed bottom-0 left-0 right-0 z-50 border-t border-white/10 bg-neutral-950/95 px-4 py-4 backdrop-blur">
-            <div className="mx-auto flex max-w-7xl items-center justify-between gap-4">
-              <button type="button" onClick={handleBack} className={secondaryButton}>← Back</button>
-              <button type="button" onClick={handleContinue} disabled={!canContinue} className={primaryButton}>Review My Vacation →</button>
-            </div>
-          </div>
-        </main>
-
+        <StepThreeItinerary
+          arrivalDate={arrivalDate}
+          departureDate={departureDate}
+          guestCount={guestCount}
+          driverCount={driverCount}
+          tripSeason={tripSeason}
+          dayTripOnly={dayTripOnly}
+          expeditionStyle={expeditionStyle}
+          hasKnik={hasKnik}
+          selectedExperiences={selectedExperiences}
+          selectedPartnerExperiences={selectedPartnerExperiences}
+          experienceParticipants={experienceParticipants}
+          setExperienceParticipants={setExperienceParticipants}
+          selectedPhotographyId={selectedPhotographyId}
+          onBack={handleBack}
+          onReset={handleResetTrip}
+          onContinue={handleContinue}
+          canContinue={canContinue}
+        />
 ) : step === 4 ? (
-  <StepTripReview
-    arrivalDate={arrivalDate} departureDate={departureDate} guestCount={guestCount}
-    tripSeason={tripSeason} expeditionStyle={expeditionStyle}
-    experiencePriceItems={experiencePriceItems} totalTripEstimate={totalTripEstimate}
-    estimatedDeposit={estimatedDeposit} selectedAirbnbNights={tripSeason === "winter" ? selectedAirbnbNights : 0}
-    lodgingCharge={lodgingCharge} transportationCharge={transportationCharge}
-    jeepRentalTotal={jeepRentalTotal} billableJeepRentalDays={billableJeepRentalDays}
-    selectedExperiences={selectedExperiences} trailLevel={trailLevel} winterExpeditionDays={winterExpeditionDays}
-    winterBaseTotal={winterBaseTotal} aoeExtendedStayDiscount={aoeExtendedStayDiscount} needsCustomQuote={needsCustomQuote} dayTripOnly={dayTripOnly} driverCount={driverCount} onBack={handleBack} onContinue={handleContinue}
-  />
-) : step === 5 ? (
   <StepGuestReview
     arrivalDate={arrivalDate} departureDate={departureDate} guestCount={guestCount}
     tripSeason={tripSeason} expeditionStyle={expeditionStyle}
@@ -1665,7 +1756,7 @@ if (step === 4) {
     lodgingCharge={lodgingCharge} selectedAirbnbNights={selectedAirbnbNights}
     jeepRentalTotal={jeepRentalTotal} billableJeepRentalDays={billableJeepRentalDays}
     guestInfo={guestInfo} setGuestInfo={setGuestInfo} winterExpeditionDays={winterExpeditionDays}
-    winterBaseTotal={winterBaseTotal} aoeExtendedStayDiscount={aoeExtendedStayDiscount} transportationCharge={transportationCharge} onBack={handleBack}
+    winterBaseTotal={winterBaseTotal} aoeExtendedStayDiscount={aoeExtendedStayDiscount} transportationCharge={transportationCharge} onBack={handleBack} onReset={handleResetTrip}
     selectedExperiences={selectedExperiences} experienceParticipants={experienceParticipants}
     driverCount={driverCount} customerRigs={customerRigs}
     hasUnpricedExperiences={hasUnpricedExperiences}
@@ -1684,7 +1775,7 @@ if (step === 4) {
 
           <div className="mb-10">
 
-            <div className="flex items-center justify-between text-sm font-semibold">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold sm:text-sm">
 
               <span
                 className={
@@ -1706,9 +1797,8 @@ if (step === 4) {
                 2. Adventure
               </span>
 
-              <span className="text-neutral-400">
-                3. Customize
-              </span>
+              <span className="text-neutral-400">3. Itinerary</span>
+              <span className="text-neutral-400">4. Checkout</span>
 
             </div>
 
@@ -1717,7 +1807,7 @@ if (step === 4) {
               <div
                 className="h-full rounded-full bg-orange-500 transition-all duration-300"
                 style={{
-                  width: `${(step / 5) * 100}%`,
+                  width: `${(step / 4) * 100}%`,
                 }}
               />
 
@@ -1744,9 +1834,7 @@ if (step === 4) {
                 </h1>
 
                 <p className="mx-auto mt-4 max-w-2xl text-lg text-neutral-300">
-                  {tripTypeSelected
-                    ? (dayTripOnly ? "Choose your group, who wants to drive, and a date. Then we’ll help you plan the right day-trip adventure." : "Great choice! Choose who will drive or ride, then select your dates.")
-                    : "Choose a day trip or a multi-day expedition first. We'll show the right calendar and pricing next."}
+                  Choose a trip type, your group, and your dates.
                 </p>
                 {!dayTripOnly && requestedExperience && <p className="mx-auto mt-4 max-w-2xl rounded-xl border border-orange-400/40 bg-orange-500/10 p-3 text-sm text-orange-100">
                   Interested in: <strong>{requestedExperience.name}</strong>. {requestedExperienceHasPrice
@@ -1763,98 +1851,106 @@ if (step === 4) {
 
               <div className="rounded-3xl border border-white/10 bg-neutral-900 p-6 md:p-10">
 
-                <div className="mb-7">
+                <div className="mb-8">
                   <h2 className="mb-3 text-lg font-extrabold">1. Choose Your Adventure Type</h2>
-                  <div className="grid gap-3 md:grid-cols-2">
+                  <div className="grid gap-3 sm:grid-cols-2">
                     <button type="button" aria-pressed={tripTypeSelected && dayTripOnly}
                       onClick={() => chooseBookingType(true)}
                       className={`rounded-2xl border p-5 text-left transition ${tripTypeSelected && dayTripOnly ? "border-orange-400 bg-orange-500/15 ring-2 ring-orange-500/30" : "border-white/20 bg-neutral-800 hover:border-orange-400"}`}>
-                      <span className="block text-lg font-extrabold">Day Trip</span>
-                      <span className="mt-2 block text-sm text-neutral-300">A single-day guided Alaska adventure, available in summer or winter. No overnight stay.</span>
-                      <span className="mt-3 block text-xs font-bold text-white">{tripTypeSelected && dayTripOnly ? "✓ Selected" : "Select day trip →"}</span>
+                      <span className="block text-lg font-extrabold">Single-Day Trip</span>
+                      <span className="mt-2 block text-sm text-neutral-300">{tripTypeSelected && dayTripOnly ? "✓ Selected" : "Choose single day →"}</span>
                     </button>
                     <button type="button" aria-pressed={tripTypeSelected && !dayTripOnly}
                       onClick={() => chooseBookingType(false)}
                       className={`rounded-2xl border p-5 text-left transition ${tripTypeSelected && !dayTripOnly ? "border-orange-400 bg-orange-500/15 ring-2 ring-orange-500/30" : "border-white/20 bg-neutral-800 hover:border-orange-400"}`}>
                       <span className="block text-lg font-extrabold">Multi-Day Trip</span>
-                      <span className="mt-2 block text-sm text-neutral-300">Jeep adventures, overnight stays and optional excursions, customized around your dates</span>
-                      <span className="mt-3 block text-xs font-bold text-white">{tripTypeSelected && !dayTripOnly ? "✓ Selected" : "Build a multi-day trip →"}</span>
+                      <span className="mt-2 block text-sm text-neutral-300">{tripTypeSelected && !dayTripOnly ? "✓ Selected" : "Choose multi-day →"}</span>
                     </button>
                   </div>
                 </div>
                 {tripTypeSelected && (
                   <>
-                    <h2 className="mb-3 text-lg font-extrabold">2. Choose Your Group & Seats</h2>
-                {/* Guests */}
-
-                <div className="mt-8">
-
-                  <label className="mb-3 block font-semibold">
-                    Total Guests (drivers + passengers)
-                  </label>
-
-                  <div className="flex max-w-xs items-center gap-4">
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setGuestCount((value) => {
-                          const next = Math.max(1, Number(value) - 1);
-                          setDriverCount(current => Math.min(current, next));
-                          return next;
-                        })
-                      }
-                      disabled={Number(guestCount) <= 1}
-                      className="h-12 w-12 rounded-xl border border-white/20 bg-neutral-800 text-2xl font-bold hover:bg-neutral-700 disabled:opacity-40"
-                    >
-                      −
-                    </button>
-
-                    <div className="flex-1 text-center text-3xl font-bold">
-                      {guestCount}
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setGuestCount((value) =>
-                          Math.min(30, Number(value) + 1)
-                        )
-                      }
-                      disabled={Number(guestCount) >= 30}
-                      className="h-12 w-12 rounded-xl border border-white/20 bg-neutral-800 text-2xl font-bold hover:bg-neutral-700 disabled:opacity-40"
-                    >
-                      +
-                    </button>
-
-                  </div>
-
-                </div>
-
-                    <div className="mb-7 rounded-2xl border border-orange-400/30 bg-orange-500/10 p-5">
-                      <h3 className="font-extrabold text-white">Who would like to drive?</h3>
-                      <p className="mt-2 text-sm text-neutral-300">Choose how many guests would like to drive an AOE Jeep. These driver/passenger seat rates apply only to AOE Jeep day trips. Partner tours use their own prices, and AOE round-trip transportation is $350 for each group of up to four guests.</p>
-                      <div className="mt-5 flex flex-wrap items-center gap-4">
-                        <label htmlFor="early-drivers" className="font-semibold">Guests who want to drive</label>
-                        <select id="early-drivers" value={Math.min(driverCount, Number(guestCount), 2)}
-                          onChange={event => setDriverCount(Number(event.target.value))}
-                          className="rounded-xl border border-orange-400/40 bg-neutral-900 px-4 py-3 font-bold text-white">
-                          {Array.from({ length: Math.min(2, Number(guestCount)) + 1 }, (_, i) => <option key={i} value={i}>{i} {i === 1 ? "driver" : "drivers"}</option>)}
-                        </select>
-                        <span className="text-sm text-neutral-200">Guests riding: <strong>{Math.max(0, Number(guestCount) - driverCount)}</strong></span>
-                      </div>
-                      {dayTripOnly && tripSeason === "winter" && hasKnik && KNIK_DAY_TRIP_MONTHS.includes(arrival?.getUTCMonth() + 1) && (
-                        <div className="mt-4 rounded-xl border border-white/15 bg-black/25 p-3">
-                          <p className="text-xs font-bold uppercase tracking-wide text-orange-200">Winter Knik Glacier day trip estimate</p>
-                          <p className="mt-2 text-xl font-extrabold text-orange-300">{aoeDayTripSeatsValid ? `$${dayTripSeatTotal({ season: "winter", guests: Number(guestCount), drivers: Number(driverCount) }).toLocaleString()}` : "Quote required for a larger group"}</p>
-                          <p className="mt-2 text-xs text-neutral-300">$695 per driver · $350 per passenger. For two guests: two passengers $700; one driver and one passenger $1,045.</p>
+                    {/* Guest count is the total group size, including any driver. */}
+                    <section className="mb-7">
+                      <h2 className="mb-3 text-lg font-extrabold">2. How many people are coming?</h2>
+                      <div className="rounded-2xl border border-white/15 bg-neutral-950/45 p-5">
+                        <p className="text-sm text-neutral-300">Total guests (drivers and passengers combined)</p>
+                        <div className="mt-3 flex max-w-xs items-center gap-4">
+                          <button type="button" aria-label="Remove a guest"
+                            onClick={() => setGuestCount(value => Math.max(1, Number(value) - 1))}
+                            disabled={Number(guestCount) <= 1}
+                            className="h-12 w-12 rounded-xl border border-white/20 bg-neutral-800 text-2xl font-bold hover:bg-neutral-700 disabled:opacity-40">−</button>
+                          <span aria-live="polite" className="min-w-10 flex-1 text-center text-3xl font-bold">{guestCount}</span>
+                          <button type="button" aria-label="Add a guest"
+                            onClick={() => setGuestCount(value => Math.min(30, Number(value) + 1))}
+                            disabled={Number(guestCount) >= 30}
+                            className="h-12 w-12 rounded-xl border border-white/20 bg-neutral-800 text-2xl font-bold hover:bg-neutral-700 disabled:opacity-40">+</button>
                         </div>
-                      )}
-                      {tripSeason === "summer" && dayTripOnly && <p className="mt-3 text-sm text-orange-200">On the next step, choose guided AOE wheeling or a local partner tour. You'll see the price for your selected adventure before checkout.</p>}
-                      {tripSeason === "summer" && !dayTripOnly && driverCount !== 1 && <p className="mt-3 text-sm text-orange-200">Standard summer pricing includes one primary AOE driver. More than one requested driver needs a custom quote; no deposit will be taken before confirmation.</p>}
-                      {dayTripOnly && selectedExperiences.some(id => id === SUMMER_OFFROAD_DAY_ID || id === "winter-knik-glacier") && Number(guestCount) - driverCount > 11 && <p role="alert" className="mt-3 text-sm text-red-300">Maximum 11 passenger seats. Increase drivers (up to 2) or reduce the guest count.</p>}
-                    </div>
-                    <h2 className="mb-3 text-lg font-extrabold">{dayTripOnly ? "3. Select Your Day-Trip Date" : "3. Select Your Travel Dates"}</h2>
+                      </div>
+                    </section>
+
+                    <section className="mb-8">
+                      <h2 className="mb-3 text-lg font-extrabold">3. Would anyone like to drive?</h2>
+                      <div className="rounded-2xl border border-white/15 bg-neutral-950/45 p-5">
+                        <p className="text-sm text-neutral-300">Of your {guestCount} {Number(guestCount) === 1 ? "guest" : "guests"}, would anyone like to drive an AOE Jeep?</p>
+                        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                          <button type="button" aria-pressed={Number(driverCount) === 0}
+                            onClick={() => { setDriverCount(0); if (!dayTripOnly) setExpeditionStyle("rideAlong"); }}
+                            className={`rounded-xl border px-4 py-4 text-left font-bold transition ${Number(driverCount) === 0 ? "border-orange-400 bg-orange-500/15 text-orange-200" : "border-white/20 bg-neutral-800 text-white hover:border-orange-400"}`}>
+                            No, passengers only
+                          </button>
+                          <button type="button" aria-pressed={Number(driverCount) === 1}
+                            onClick={() => { setDriverCount(1); if (!dayTripOnly) setExpeditionStyle("selfDrive"); }}
+                            className={`rounded-xl border px-4 py-4 text-left font-bold transition ${Number(driverCount) === 1 ? "border-orange-400 bg-orange-500/15 text-orange-200" : "border-white/20 bg-neutral-800 text-white hover:border-orange-400"}`}>
+                            {Number(guestCount) === 1 ? "Yes, I'll drive" : "Yes, 1 person will drive"}
+                          </button>
+                        </div>
+                        <p aria-live="polite" className="mt-4 text-sm font-semibold text-orange-200">
+                          {guestCount} {Number(guestCount) === 1 ? "guest" : "guests"} total: {Number(driverCount) === 1 ? "1 driver" : "0 drivers"} · {Number(guestCount) - Number(driverCount)} {Number(guestCount) - Number(driverCount) === 1 ? "passenger" : "passengers"}
+                        </p>
+                        {/* AOE_DRIVER_VEHICLE_INLINE_V1: the Jeep information lives beneath Yes, I'll drive. */}
+                        {Number(driverCount) === 1 &&
+                          (!dayTripOnly || selectedExperiences.includes(SUMMER_OFFROAD_DAY_ID) || selectedExperiences.includes("winter-knik-glacier")) && (
+                          <div className="mt-4 rounded-xl border border-orange-400/25 bg-orange-500/5 p-4">
+                            <p className="text-sm text-neutral-200">
+                              Expedition vehicle: <strong className="text-white">
+                                {!dayTripOnly && tripSeason === "summer" && expeditionStyle === "tagAlong"
+                                  ? "Your own off-road vehicle"
+                                  : "AOE Jeep Gladiator"}
+                              </strong>
+                            </p>
+                            {(!dayTripOnly && expeditionStyle !== "tagAlong") && (
+                              <p className="mt-1 text-xs text-neutral-300">
+                                Drive our expedition-equipped Jeep Gladiator while following your guide.
+                              </p>
+                            )}
+                            {!dayTripOnly && tripSeason === "summer" && (
+                              <div className="mt-3 border-t border-white/10 pt-3">
+                                <button type="button"
+                                  className="text-left text-xs font-semibold text-orange-200 underline-offset-2 hover:underline"
+                                  onClick={() => {
+                                    setExpeditionStyle(current => current === "tagAlong" ? "selfDrive" : "tagAlong");
+                                    setDriverCount(1);
+                                  }}>
+                                  {expeditionStyle === "tagAlong"
+                                    ? "Switch back to an AOE Jeep Gladiator"
+                                    : "Bringing your own off-road rig? View tag-along option"}
+                                </button>
+                                {expeditionStyle === "tagAlong" && (
+                                  <p className="mt-2 text-xs leading-5 text-neutral-300">
+                                    Guided tag-along is $350 per rig per expedition day. Passengers in your rig are included; lodging and airport transportation are not included.
+                                  </p>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                        {dayTripOnly && selectedExperiences.some(id => id === SUMMER_OFFROAD_DAY_ID || id === "winter-knik-glacier") && Number(guestCount) - Number(driverCount) > 11 && (
+                          <p role="alert" className="mt-2 text-sm text-red-300">Our Jeeps have up to 11 passenger seats. Please reduce your group size.</p>
+                        )}
+                      </div>
+                    </section>
+                    <h2 className="mb-3 text-lg font-extrabold">{dayTripOnly ? "4. Select Your Day-Trip Date" : "4. Select Your Travel Dates"}</h2>
                 <div className="grid gap-6 md:grid-cols-2">
 
                   {import.meta.env.DEV && (
@@ -1877,115 +1973,7 @@ if (step === 4) {
                     An overnight stay with only one night has no adventure days between arrival and departure. Choose at least two nights for a winter expedition, or select Day Trip above for a single-day excursion.
                   </p>
                 )}
-{/* SUMMER EXPEDITION VEHICLE SELECTION */}
-
-{tripSeason === "summer" && !dayTripOnly && (
-
-  <section className="mt-8 rounded-3xl border border-white/10 bg-neutral-900 p-6">
-
-    <div className="text-xs font-bold uppercase tracking-widest text-orange-400">
-      Your Expedition Vehicle
-    </div>
-
-    <h2 className="mt-3 text-2xl font-bold">
-      Drive One of Our Jeep Gladiators
-    </h2>
-
-    <p className="mt-3 text-neutral-300">
-      Take the wheel of an expedition-equipped AOE Jeep Gladiator
-      while following your experienced guide in a separate vehicle.
-      Explore Alaska's backcountry with the freedom to drive,
-      without having to bring your own off-road rig.
-    </p>
-
-    <button
-      type="button"
-      onClick={() => setExpeditionStyle("selfDrive")}
-      className={`mt-6 w-full rounded-2xl border p-5 text-left transition ${
-        expeditionStyle === "selfDrive"
-          ? "border-orange-400 bg-orange-500/10"
-          : "border-white/20 bg-neutral-800 hover:border-orange-400"
-      }`}
-    >
-      <div className="flex items-center justify-between gap-4">
-
-        <div>
-          <div className="text-lg font-bold">
-            Drive Our Jeep
-          </div>
-
-          <p className="mt-2 text-sm text-neutral-400">
-            $1,250 per full expedition day.
-            Additional guests are $200 per person, per day.
-          </p>
-        </div>
-
-        <span className="shrink-0 font-bold text-orange-400">
-          {expeditionStyle === "selfDrive" ? "✓ Selected" : "Select"}
-        </span>
-
-      </div>
-    </button>
-
-    {/* SECONDARY TAG-ALONG OPTION */}
-
-    <div className="mt-6 border-t border-white/10 pt-6">
-
-      <p className="text-sm text-neutral-400">
-        Already have an off-road-capable vehicle?
-      </p>
-
-      <button
-        type="button"
-        onClick={() =>
-          setExpeditionStyle(
-            expeditionStyle === "tagAlong"
-              ? "selfDrive"
-              : "tagAlong"
-          )
-        }
-        className="mt-2 text-sm font-bold text-orange-400 hover:text-orange-300"
-      >
-        {expeditionStyle === "tagAlong"
-          ? "✓ Bringing My Own Rig — Change to AOE Jeep"
-          : "Bringing My Own Rig? View Tag-Along Option →"}
-      </button>
-
-      {expeditionStyle === "tagAlong" && (
-
-        <div className="mt-5 rounded-2xl border border-orange-400/30 bg-orange-500/10 p-5">
-
-          <h3 className="text-lg font-bold">
-            Guided Tag-Along Expedition
-          </h3>
-
-          <p className="mt-2 text-sm text-neutral-300">
-            Bring your own capable off-road vehicle and follow
-            your AOE guide through Alaska's backcountry.
-          </p>
-
-          <p className="mt-3 font-bold text-orange-300">
-            $350 per rig, per guided expedition day.
-          </p>
-
-          <p className="mt-2 text-xs text-neutral-400">
-            Passengers traveling in your own vehicle are included.
-            Lodging and airport transportation are not included
-            in the tag-along rate.
-          </p>
-
-        </div>
-
-      )}
-
-    </div>
-
-  </section>
-
-)}
-
-
-{/* Driver/passenger counts are chosen for ALL trip types at the top of Step 1. */}
+{/* The duplicate vehicle section was removed; selection is made above. */}
 
 
                 {/* Information */}
@@ -2044,10 +2032,8 @@ if (step === 4) {
 
                 <p className="mx-auto mt-4 max-w-3xl text-lg text-neutral-300">
                   {dayTripOnly
-                    ? "Choose ONE adventure for your day: a guided AOE off-road trip or a local partner excursion. You can change your choice before checkout. Pricing is shown after selection."
-                    : tripSeason === "winter" && nights > 0
-                      ? "Knik Glacier is included as one of your winter expedition days. Add partner excursions for the other days."
-                      : "Your guided summer expedition is included with your dates. Choose optional partner activities below."}
+                    ? "Choose one Jeep adventure or a local Alaska excursion."
+                    : "Choose how you would like to spend your adventure days."}
                 </p>
 
                 <p className="mt-4 text-sm font-semibold text-orange-300">
@@ -2073,10 +2059,10 @@ if (step === 4) {
 
       <p className="mt-1 text-sm text-neutral-400">
                     {dayTripOnly
-          ? "Choose one guided AOE or partner adventure for this date. Only one experience can be booked for a day trip."
+          ? "One adventure may be selected for this date."
           : tripSeason === "winter" && nights > 0
-            ? "Knik Glacier is already included and uses one adventure day. Choose add-on excursions for the remaining days."
-            : "Choose optional add-on excursions for the adventure days available on your summer trip."}
+            ? "One day is reserved for Knik Glacier; spend the remaining days wheeling or exploring Alaska."
+            : "Use these days for guided Jeep wheeling or optional Alaska excursions."}
       </p>
     </div>
 
@@ -2101,32 +2087,12 @@ if (step === 4) {
 </div>
 
 
-              <section className="mb-8 rounded-3xl border border-orange-400/35 bg-neutral-900/40 p-4 sm:p-6" aria-label="Your expedition inclusions">
-                <div className="mb-5">
-                  <h2 className="text-2xl font-extrabold text-white sm:text-3xl">
-                    {dayTripOnly ? "CHOOSE YOUR DAY TRIP" : tripSeason === "winter" && nights > 0 ? "YOUR KNIK GLACIER ADVENTURE" : "YOUR EXPEDITION — ALREADY INCLUDED"}
-                  </h2>
-                  <p className="mt-2 text-sm text-neutral-300">
-                    {dayTripOnly
-                      ? "Select guided wheeling in one of our AOE Jeeps, or book a partner experience. With wheeling, we'll discuss your skill level and choose trails together after booking."
-                      : tripSeason === "winter" && nights > 0
-                        ? "Knik Glacier is included automatically. Select additional excursions below for your remaining adventure days."
-                        : "Your guided summer expedition was configured in Step 1. Select optional excursions below."}
-                  </p>
-                </div>
-                {tripSeason === "winter" && nights > 0 ? (
-                  <div className="overflow-hidden rounded-2xl border border-orange-400/70 bg-orange-500/10 sm:flex sm:items-center">
-                    <div className="relative aspect-video w-full bg-black sm:aspect-square sm:w-56 sm:shrink-0 md:w-64">
-                      <img src="/images/knik-winter-package.png" alt="Winter Knik Glacier Jeep expedition" className="h-full w-full object-contain" loading="eager" />
-                      <span className="absolute right-2 top-2 rounded-full bg-orange-500 px-3 py-1 text-xs font-extrabold text-black">✓ INCLUDED</span>
-                    </div>
-                    <div className="p-4 sm:p-6">
-                      <h3 className="text-xl font-extrabold text-white">Knik Glacier 4x4 Adventure</h3>
-                      <p className="mt-2 text-sm leading-6 text-neutral-300">Already part of your itinerary — no additional charge. Includes a guided Jeep glacier adventure, lodging and transportation as part of your multi-day winter expedition, plus a hot lunch and warm drinks during the glacier visit.</p>
-                      <p className="mt-3 text-sm font-semibold text-orange-300">✓ Automatically selected · 1 adventure day · Cannot be removed</p>
-                    </div>
-                  </div>
-                ) : dayTripOnly ? (
+              {/* Single-day bookings still need to choose their actual tour and trail level.
+                  Multi-day trip inclusions are shown in Step 3's itinerary instead. */}
+              {dayTripOnly && (
+                <section className="mb-8 rounded-3xl border border-white/15 bg-neutral-900/40 p-4 sm:p-6" aria-label="Choose your single-day adventure">
+                  <h2 className="mb-3 text-xl font-extrabold text-white sm:text-2xl">Choose your single-day adventure</h2>
+                  <p className="mb-5 text-sm text-neutral-300">Choose guided Jeep wheeling or a local Alaska excursion.</p>
                   <div className="space-y-3">
                     {tripSeason === "summer" && (
                       <button type="button" onClick={() => toggleExperience(SUMMER_OFFROAD_DAY_ID)}
@@ -2175,22 +2141,18 @@ if (step === 4) {
                       </fieldset>
                     )}
                   </div>
-                ) : (
-                  <div className="rounded-2xl border border-white/15 bg-neutral-900/60 p-5">
-                    <h3 className="text-lg font-extrabold text-white">✓ Guided Summer Off-Road Expedition — Included</h3>
-                    <p className="mt-2 text-sm leading-6 text-neutral-300">Your guided expedition, Jeep where included in your selected driving style, and applicable lodging and transportation are already configured. Choose partner activities below.</p>
-                  </div>
-                )}
-              </section>
+                </section>
+              )}
+              {dayTripOnly ? (
               <><div className="mb-5">
-                <h2 className="text-2xl font-extrabold text-white sm:text-3xl">{dayTripOnly ? "OR CHOOSE A LOCAL PARTNER EXPERIENCE" : "SELECT YOUR ADD-ON EXCURSIONS"}</h2>
-                <p className="mt-1 text-sm text-neutral-400">{dayTripOnly ? "Select one local partner tour instead of wheeling. Partner tour rates are estimated and subject to confirmation." : "Open a category to browse available excursions and add them to your itinerary."}</p>
+                <h2 className="text-2xl font-extrabold text-white sm:text-3xl">Or choose another Alaska excursion</h2>
+                <p className="mt-1 text-sm text-neutral-400">Select a category below to explore available local tours.</p>
               </div>
               {/* Both seasons reveal activity, tour type, then matching excursions. */}
               {tripSeason === "summer" ? (
-                <SummerAddOnExplorer items={partnerAddOns} renderCard={renderAddOnCard} />
+                <SimpleCategoryExplorer season="summer" items={partnerAddOns} renderCard={renderAddOnCard} />
               ) : (
-                <WinterAddOnExplorer items={partnerAddOns} renderCard={renderAddOnCard} />
+                <SimpleCategoryExplorer season="winter" items={partnerAddOns} renderCard={renderAddOnCard} />
               )}
               {!dayTripOnly && photographyForTrip.length > 0 && (
                 <section aria-label="Photography, Proposals and Elopements" className="mt-8 rounded-2xl border border-orange-400/30 bg-neutral-900/70 p-5">
@@ -2214,6 +2176,48 @@ if (step === 4) {
                 </section>
               )}
               </>
+              ) : (
+                <GuidedAddOnFlow
+                  season={tripSeason}
+                  items={partnerAddOns}
+                  selectedIds={selectedPartnerExperiences.map(item => item.id)}
+                  maxAddOns={Math.max(0, availableAdventureDays - (tripSeason === "winter" && hasKnik ? 1 : 0))}
+                  onToggle={toggleExperience}
+                  onViewDetails={setDetailExperience}
+                  getPriceLabel={(experience) => {
+                    const quote = partnerQuote(experience, guestCount, experienceParticipants[experience.id], false);
+                    if (quote) return `Estimated $${quote.price.toLocaleString()} for your group`;
+                    const info = getPartnerPriceInfo(experience);
+                    if (info) return `From $${info.customerPrice.toLocaleString()} · estimated`;
+                    return "Custom quote — price confirmed by your guide";
+                  }}
+                  photographyItems={photographyForTrip}
+                  selectedPhotographyId={selectedPhotographyId}
+                  onPhotographyToggle={(id) => setSelectedPhotographyId(current => current === id ? "" : id)}
+                  onSkip={() => {
+                    setSelectedExperiences(current => current.filter(id => !experiences.some(ex => ex.id === id && ex.operator !== "AOE")));
+                    setSelectedPhotographyId("");
+                    handleContinue();
+                  }}
+                  onFinish={handleContinue}
+                />
+              )}
+              {dayTripOnly && selectedExperiences.length === 1 && photographyForTrip.length > 0 && (
+                <section className="mt-6 rounded-2xl border border-orange-400/25 bg-neutral-900/65 p-5">
+                  <h3 className="text-lg font-extrabold text-white">Would you like professional photography on your day trip?</h3>
+                  <p className="mt-2 text-sm text-neutral-300">Optional — no additional adventure day. A $500 photography deposit is collected at checkout and credited toward your final photography cost.</p>
+                  <div className="mt-4 flex flex-wrap gap-3">
+                    <button type="button" onClick={() => setDayPhotoOpen(true)} aria-pressed={dayPhotoOpen} className={`rounded-xl border px-4 py-3 text-sm font-bold ${dayPhotoOpen ? "border-orange-400 bg-orange-500/15 text-orange-200" : "border-white/30 text-white"}`}>Yes, add photography</button>
+                    <button type="button" onClick={() => {setDayPhotoOpen(false);setSelectedPhotographyId("");}} aria-pressed={!dayPhotoOpen} className={`rounded-xl border px-4 py-3 text-sm font-bold ${!dayPhotoOpen ? "border-orange-400 bg-orange-500/15 text-orange-200" : "border-white/30 text-white"}`}>No thanks</button>
+                  </div>
+                  {dayPhotoOpen && <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                    {photographyForTrip.map(item => <button type="button" key={item.id} onClick={() => setSelectedPhotographyId(item.id)} aria-pressed={selectedPhotographyId === item.id} className={`rounded-xl border p-4 text-left ${selectedPhotographyId === item.id ? "border-orange-400 bg-orange-500/15" : "border-white/20 bg-neutral-950 hover:border-orange-400"}`}>
+                      <strong className="block text-sm text-white">{item.name}</strong>
+                      <span className="mt-2 block text-sm font-bold text-orange-200">{selectedPhotographyId === item.id ? "✓ Selected" : "$500 deposit at checkout"}</span>
+                    </button>)}
+                  </div>}
+                </section>
+              )}
               {/* NO EXPERIENCES AVAILABLE */}
 
 {visibleExperiences.length === 0 && (
@@ -2303,9 +2307,9 @@ guestCount={guestCount}
 
         <div className="fixed bottom-0 left-0 right-0 z-50 border-t border-white/10 bg-neutral-950/95 px-4 py-4 backdrop-blur">
 
-          <div className="mx-auto flex max-w-7xl items-center justify-between gap-4">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3">
 
-            <div>
+            <div className="flex flex-wrap items-center gap-2">
 
               {step === 2 && (
                 <button
@@ -2318,10 +2322,10 @@ guestCount={guestCount}
               )}
 
               {step === 1 && (
-                <div className="text-sm text-neutral-400">
-                  Step 1 of 5
-                </div>
+                <button type="button" disabled className={`${secondaryButton} disabled:cursor-not-allowed disabled:opacity-40`}>← Back</button>
               )}
+
+              <button type="button" onClick={handleResetTrip} className={resetTripButtonStyle}>↻ Reset Trip</button>
 
               {step === 2 && (
                 <div className="mt-2 text-sm text-orange-300">
@@ -2353,93 +2357,8 @@ guestCount={guestCount}
 }
 
 /* =====================================================
-   STEP 4 — TRIP REVIEW (NO DUPLICATE ADD-ON SELECTION)
-===================================================== */
-function StepTripReview({arrivalDate, departureDate, guestCount, tripSeason,
-  expeditionStyle, experiencePriceItems, totalTripEstimate, estimatedDeposit,
-  selectedAirbnbNights, lodgingCharge, transportationCharge,
-  jeepRentalTotal, billableJeepRentalDays, winterExpeditionDays, winterBaseTotal, aoeExtendedStayDiscount, needsCustomQuote, dayTripOnly, driverCount, trailLevel, onBack, onContinue}) {
-  return (
-    <main className="w-full min-w-0 px-4 pb-32 pt-10">
-      <div className="mb-8 text-center">
-        <div className="text-sm font-bold uppercase tracking-widest text-orange-400">Step 4 — Review Your Vacation</div>
-        <h1 className="mt-3 text-4xl font-extrabold">Your Alaska Adventure</h1>
-        <p className="mt-3 text-neutral-400">Review what you've selected. AOE will arrange the daily itinerary.</p>
-      </div>
-      <div className="space-y-6">
-        <section className="rounded-3xl border border-white/10 bg-neutral-900 p-6">
-          <h2 className="text-2xl font-bold">Reservation Overview</h2>
-          <div className="mt-4 space-y-2 text-neutral-300">
-            <p>Arrival: {formatDate(arrivalDate)}</p>
-            <p>Departure: {formatDate(departureDate)}</p>
-            <p>Travelers: {guestCount}</p>
-            <p>Booking type: {dayTripOnly ? "Guided day trip" : tripSeason === "summer" ? "Multi-day guided expedition" : "Winter adventures"}</p>
-            <p>Guests who want to drive: {driverCount}; guests riding: {guestCount - driverCount}</p>
-            {dayTripOnly && selectedExperiences.some(id => id === SUMMER_OFFROAD_DAY_ID || id === "winter-knik-glacier") && <p>Preferred trail difficulty: Level {trailLevel || "Not chosen"}</p>}
-            {tripSeason === "summer" && <p>Vehicle: {expeditionStyle === "tagAlong" ? "Bring your own rig" : expeditionStyle === "rideAlong" ? "Ride with guide" : "Drive an AOE Jeep"}</p>}
-          </div>
-        </section>
-        <section className="rounded-3xl border border-white/10 bg-neutral-900 p-6">
-          <h2 className="text-2xl font-bold">Experiences & Services</h2>
-          {experiencePriceItems.length === 0 ? <p className="mt-4 text-neutral-400">No additional experiences selected.</p> : (
-            <div className="mt-4 space-y-3">
-              {experiencePriceItems.map(item => (
-                <div key={item.id} className="flex justify-between gap-4 border-b border-white/10 pb-3 text-sm">
-                  <span>{item.name}<span className="block text-neutral-400">{item.label}</span></span>
-                  <strong>{item.price > 0 ? `$${item.price.toLocaleString()}` : item.label.startsWith("Included") ? "Included" : "TBD"}</strong>
-                </div>
-              ))}
-            </div>
-          )}
-          {tripSeason === "summer" && !dayTripOnly && <p className="mt-4 text-sm text-neutral-300">Expedition guiding and standard AOE lodging/camping are included with the full AOE Jeep expedition; tag-along lodging is not included.</p>}
-          {tripSeason === "summer" && dayTripOnly && <p className="mt-4 text-sm text-orange-200">Your selected one-day adventure uses the published day or partner rate. For AOE wheeling, your guide will discuss the route and skill level with you. Lodging is not included.</p>}
-          {tripSeason === "winter" && (
-  <div className="mt-4 space-y-2 text-sm text-neutral-300">
-
-    {winterBaseTotal > 0 && (
-      <p>
-        AOE Winter Expedition: {winterExpeditionDays} day(s) ×
-        ($600 first guest + $300 per additional guest)
-        = ${winterBaseTotal.toLocaleString()}
-      </p>
-    )}
-
-    {winterBaseTotal > 0 && (
-      <p>
-        Jeep use, Airbnb lodging, and transportation are included
-        in your winter expedition rate.
-      </p>
-    )}
-
-
-  </div>
-)}
-          {transportationCharge > 0 && <div className="mt-4 rounded-xl border border-orange-400/25 bg-orange-500/5 p-4 text-sm text-neutral-200">
-            <p><strong>Round-Trip Partner Transportation: ${transportationCharge.toLocaleString()}</strong></p>
-            <p className="mt-2 text-xs text-neutral-400">Pickup, transportation to the partner excursion, and drop-off: $350 per group of up to four guests. No separate fee on AOE Jeep trips or multi-day expeditions.</p>
-          </div>}
-          <p className="mt-4 text-sm text-neutral-400">Partner activities are requested and confirmed with the individual providers. AOE will coordinate dates, driving time and logistics.</p>
-        </section>
-        <section className="rounded-3xl border border-orange-400/30 bg-orange-500/10 p-6">
-          <h2 className="text-xl font-bold">Estimated Trip Cost</h2>
-          <div className="mt-3 text-3xl font-extrabold text-orange-300">{needsCustomQuote ? "Pricing available by custom quote" : `$${totalTripEstimate.toLocaleString()}`}</div>
-          <p className="mt-2 text-sm text-neutral-300">{needsCustomQuote ? "No payment is collected when you submit your quote request." : `Estimated payment due now: $${estimatedDeposit.toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2})}`}</p>
-          <p className="mt-2 text-xs text-neutral-400">Quote uses listed excursion prices and any extended-stay savings. Partner activities are subject to confirmation; a lower final price reduces the remaining balance.</p>
-        </section>
-      </div>
-      <div className="fixed bottom-0 left-0 right-0 z-50 border-t border-white/10 bg-neutral-950/95 px-4 py-4 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4">
-          <button type="button" onClick={onBack} className={secondaryButton}>← Back</button>
-          <button type="button" onClick={onContinue} className={primaryButton}>Continue to Guest Details →</button>
-        </div>
-      </div>
-    </main>
-  );
-}
-
-/* =====================================================
-   STEP 5 — GUEST INFORMATION
-   Checkout held pending API and webhook verification.
+   STEP 4 — GUEST DETAILS AND SECURE RESERVATION
+   (the day-by-day itinerary in Step 3 replaces the review screen)
 ===================================================== */
 function StepGuestReview({arrivalDate, departureDate, guestCount, tripSeason,
   expeditionStyle, experiencePriceItems, totalTripEstimate, estimatedDeposit,
@@ -2447,10 +2366,11 @@ function StepGuestReview({arrivalDate, departureDate, guestCount, tripSeason,
   jeepRentalTotal, billableJeepRentalDays, winterExpeditionDays, winterBaseTotal,
   aoeExtendedStayDiscount, transportationCharge, guestInfo, setGuestInfo, onBack,
   selectedExperiences, experienceParticipants, driverCount, customerRigs, trailLevel,
-  hasUnpricedExperiences, hasSchedulingConflict, needsCustomQuote, dayTripOnly, selectedPhotographyId}) {
+  hasUnpricedExperiences, hasSchedulingConflict, needsCustomQuote, dayTripOnly, selectedPhotographyId, onReset}) {
   const [checkoutLoading,setCheckoutLoading] = useState(false);
   const [checkoutError,setCheckoutError] = useState("");
   const [inquirySent,setInquirySent] = useState(false);
+  const photographyDeposit = selectedPhotographyId ? Number(photographyAddOns.find(p => p.id === selectedPhotographyId)?.photographyDepositDollars || 0) : 0;
   async function handleCheckout() {
     if (needsCustomQuote) {
       setCheckoutError("");
@@ -2491,7 +2411,7 @@ function StepGuestReview({arrivalDate, departureDate, guestCount, tripSeason,
         method:"POST",headers:{"Content-Type":"application/json"},
         body:JSON.stringify({bookingType:"unified",booking:{arrivalDate,departureDate,
           guestCount,expeditionStyle,driverCount,customerRigs,trailLevel,
-          selectedExperiences,experienceParticipants,guestInfo}})
+          selectedExperiences,experienceParticipants,guestInfo,photographyId:selectedPhotographyId}})
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Checkout could not be started.");
@@ -2524,7 +2444,7 @@ function StepGuestReview({arrivalDate, departureDate, guestCount, tripSeason,
   return (
     <main className="w-full min-w-0 px-4 pb-32 pt-10">
       <div className="mb-8 text-center">
-        <div className="text-sm font-bold uppercase tracking-widest text-orange-400">Step 5 — Guest Details & Reservation</div>
+        <div className="text-sm font-bold uppercase tracking-widest text-orange-400">Step 4 — Guest Details & Reservation</div>
         <h1 className="mt-3 text-4xl font-extrabold">Ready for Alaska?</h1>
         <p className="mt-3 text-neutral-300">{needsCustomQuote ? "Your selected arrangement or unpriced excursion requires a custom quote. No payment will be collected with this inquiry." : "Enter your contact information, review your adventure, and reserve securely. AOE wheeling routes are planned with your guide; partner bookings require provider confirmation."}</p>
       </div>
@@ -2554,7 +2474,9 @@ function StepGuestReview({arrivalDate, departureDate, guestCount, tripSeason,
         <section className="rounded-3xl border border-orange-400/30 bg-orange-500/10 p-6">
           <h2 className="text-xl font-bold">Reservation Summary</h2>
           <p className="mt-3 text-sm text-neutral-300">{formatDate(arrivalDate)}{arrivalDate === departureDate ? "" : ` – ${formatDate(departureDate)}`} · {guestCount} guest(s) · {dayTripOnly ? "Day trip" : tripSeason === "summer" ? "Summer expedition" : "Winter adventure"}{dayTripOnly && selectedExperiences.some(id => id === SUMMER_OFFROAD_DAY_ID || id === "winter-knik-glacier") ? ` · ${driverCount} driver(s), ${guestCount - driverCount} passenger(s) · Level ${trailLevel || "not selected"}` : !dayTripOnly ? ` · ${driverCount} requested driver(s), ${guestCount - driverCount} passengers` : " · Partner activity"}</p>
-          <div className="mt-4 space-y-2">{experiencePriceItems.map(item=><div key={item.id} className="flex justify-between gap-3 text-sm"><span>{item.name}</span><span>{item.price > 0 ? `$${item.price.toLocaleString()}` : item.label.startsWith("Included") ? "Included" : "TBD"}</span></div>)}</div>
+          <div className="mt-4 space-y-2">{experiencePriceItems.map(item=><div key={item.id} className="flex justify-between gap-3 text-sm"><span>{item.name}</span><span>{item.price > 0 ? `$${item.price.toLocaleString()}` : item.label.startsWith("Included") ? "Included" : "TBD"}</span></div>)}
+            {selectedPhotographyId && <div className="flex justify-between gap-3 text-sm"><span>{photographyAddOns.find(p => p.id === selectedPhotographyId)?.name || "Professional photography"} — deposit</span><span>${photographyDeposit.toLocaleString()}</span></div>}
+          </div>
           {tripSeason === "winter" && !dayTripOnly && (
             <div className="mt-4 space-y-2 text-sm text-neutral-300">
               {winterBaseTotal > 0 && <p>AOE winter: {winterExpeditionDays} day(s) × ($600 first guest + $300 per additional guest) = ${winterBaseTotal.toLocaleString()}</p>}
@@ -2562,9 +2484,10 @@ function StepGuestReview({arrivalDate, departureDate, guestCount, tripSeason,
             </div>
           )}
           {needsCustomQuote ? <p className="mt-4 border-t border-white/10 pt-4 text-lg font-bold text-orange-300">Pricing to be confirmed by your guide — no payment due with this inquiry.</p> : <>
-            <div className="mt-4 border-t border-white/10 pt-4 text-2xl font-bold text-orange-300">Estimated total{hasUnpricedExperiences ? " (excluding TBD excursions)" : ""}: ${totalTripEstimate.toLocaleString()}</div>
-            <p className="mt-2 text-sm text-neutral-300">Estimated payment due now: ${estimatedDeposit.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}</p>
-            <p className="mt-1 text-sm text-neutral-400">Estimated balance: ${estimatedBalance.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}</p>
+            <div className="mt-4 border-t border-white/10 pt-4 text-2xl font-bold text-orange-300">Estimated total{hasUnpricedExperiences ? " (excluding TBD excursions)" : ""}: ${(totalTripEstimate + photographyDeposit).toLocaleString()}</div>
+            <p className="mt-2 text-sm text-neutral-300">Estimated payment due now: ${(estimatedDeposit + photographyDeposit).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}</p>
+            <p className="mt-1 text-sm text-neutral-400">Remaining expedition balance: ${estimatedBalance.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}</p>
+            {selectedPhotographyId && <p className="mt-2 text-sm text-orange-200">$500 photography deposit included in payment due now; credited to final photography cost. Any additional photography balance is confirmed with you after booking. Photographer availability and coverage are subject to confirmation.</p>}
           </>}
         </section>
         <section className="rounded-3xl border border-amber-400/30 bg-amber-500/10 p-6">
@@ -2587,9 +2510,12 @@ function StepGuestReview({arrivalDate, departureDate, guestCount, tripSeason,
         </section>
       </div>
       <div className="fixed bottom-0 left-0 right-0 z-50 border-t border-white/10 bg-neutral-950/95 px-4 py-4 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4">
-          <button type="button" onClick={onBack} className={secondaryButton}>← Back</button>
-          <span className="text-sm font-semibold text-orange-300">Step 5 of 5</span>
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" onClick={onBack} className={secondaryButton}>← Back</button>
+            <button type="button" onClick={onReset} className={resetTripButtonStyle}>↻ Reset Trip</button>
+          </div>
+          <span className="text-sm font-semibold text-orange-300">Step 4 of 4</span>
         </div>
       </div>
     </main>

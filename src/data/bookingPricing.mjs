@@ -1,9 +1,15 @@
 /**
- * AOE shared pricing rules (draft, not connected to checkout yet).
- * All money is calculated in integer cents.
- * Never accept calculated prices from the browser when charging Stripe.
+ * Alaska Offroad Expedition — shared booking pricing rules.
+ * Partner excursions use the exact customer price entered in addOnCatalog.js.
+ * No automatic percentage markup is added to partner excursions.
+ * All monetary calculations are performed in integer cents.
+ * Server checkout must independently validate prices; never trust browser totals.
  */
-export const PARTNER_MARKUP_RATE = 0.05;
+
+// Retained for compatibility with other modules that import this constant.
+export const PARTNER_MARKUP_RATE = 0;
+
+// Expedition booking rules are unchanged by this update.
 export const DEPOSIT_RATE = 0.25;
 
 export function centsFromDollars(amount) {
@@ -13,18 +19,17 @@ export function centsFromDollars(amount) {
   return Math.round(amount * 100);
 }
 
+// Keep the existing function name so all website components keep working.
+// The exact price entered in the catalog is now the customer-facing price.
 export function partnerMarkedUpUnitCents(providerUnitPriceDollars) {
-  const baseCents = centsFromDollars(providerUnitPriceDollars);
-  return Math.ceil(baseCents * (1 + PARTNER_MARKUP_RATE) - 1e-8);
+  return centsFromDollars(providerUnitPriceDollars);
 }
 
 export function partnerExperienceTotalCents({ providerUnitPriceDollars, quantity }) {
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 100) {
     throw new Error('Invalid experience quantity');
   }
-  // 5% is applied to the complete experience price; round up once, not per guest.
-  const providerTotalCents = centsFromDollars(providerUnitPriceDollars) * quantity;
-  return Math.ceil(providerTotalCents * (1 + PARTNER_MARKUP_RATE) - 1e-8);
+  return centsFromDollars(providerUnitPriceDollars) * quantity;
 }
 
 export function extendedStayDiscountRate(expeditionDays) {
@@ -53,7 +58,7 @@ export function quotedBookingAmounts({ aoeExpeditionCents, expeditionDays, partn
  */
 export function reconcileBalance({ quotedTotalCents, confirmedTotalCents, depositPaidCents }) {
   for (const v of [quotedTotalCents, confirmedTotalCents, depositPaidCents]) {
-    if (!Number.isSafeInteger(v) || v < 0) throw new Error('Invalid reconciliation amount');
+    if (!Number.isSafeInteger(v) || v < 0) throw new Error('Invalid monetary amount');
   }
   const customerTotalCents = Math.min(quotedTotalCents, confirmedTotalCents);
   return {

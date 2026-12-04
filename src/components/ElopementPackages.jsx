@@ -1,3 +1,4 @@
+// AOE_PHOTO_DEPOSIT_V1 — local-only safe patch.
 import { elopementPackages } from "../data/elopementPackages";
 
 /**
@@ -7,7 +8,7 @@ import { elopementPackages } from "../data/elopementPackages";
  * photographs in src/data/addOnCatalog.js rather than in this component.
  * The hero photo is page-specific, not an excursion listing.
  *
- * All offerings remain CUSTOM-QUOTE / INQUIRY ONLY until Donna approves them.
+ * Photography options use a $500 reservation deposit; specific coverage and availability remain subject to photographer confirmation.
  */
 const HERO_IMAGE = "/images/elopements/hero-say-i-do.webp";
 const LEVELS = ["01 / INTIMATE", "02 / ADVENTURE", "03 / CUSTOM EXPEDITION"];
@@ -73,7 +74,7 @@ export default function ElopementPackages() {
                   href="/#contact"
                   className="rounded-xl border border-white/25 px-5 py-3 text-sm font-bold text-white transition hover:border-white/60"
                 >
-                  Request a Custom Quote
+                  Reserve Your Photography
                 </a>
               </div>
             </div>
@@ -91,8 +92,7 @@ export default function ElopementPackages() {
             </h2>
             <p className="mt-3 leading-7 text-neutral-300">
               From an intimate ceremony to a complete Alaska itinerary, each option
-              builds on the expedition experience. Final coverage and pricing are
-              coordinated by custom quote.
+              builds on the expedition experience. A $500 deposit secures your photography request. Final coverage, availability, and balance are confirmed after booking.
             </p>
           </div>
 
@@ -153,13 +153,13 @@ export default function ElopementPackages() {
 
                     <div className="mt-auto pt-6">
                       <p className="mb-4 text-xs font-bold uppercase tracking-wide text-neutral-400">
-                        Pricing by custom quote
+                        $500 photography deposit to reserve
                       </p>
                       <a
-                        href="/#contact"
+                        href={`/plan-your-trip?photography=${encodeURIComponent(pkg.id)}`}
                         className="block rounded-xl border border-orange-400/50 bg-orange-500/10 px-4 py-3 text-center text-sm font-extrabold text-orange-200 transition hover:border-orange-300 hover:bg-orange-500/20"
                       >
-                        Inquire About This Experience
+                        Reserve With $500 Photo Deposit
                       </a>
                     </div>
                   </div>
@@ -174,7 +174,7 @@ export default function ElopementPackages() {
         </div>
 
         <div className="mx-auto mt-9 max-w-5xl border-t border-white/10 pt-6 text-center text-xs leading-6 text-neutral-400">
-          All packages are inquiry-only concepts. Photographer coverage, deliverables,
+          A $500 photography deposit is collected when you reserve through the Trip Builder. Photographer coverage, deliverables,
           usage permissions, dates, and final prices require confirmation. Glacier access
           depends on conditions and trail safety. Ceremony officiant and legal paperwork
           are not included unless arranged. Images illustrate the experience and may not
