@@ -1265,7 +1265,8 @@ export const MASTER_ADD_ONS = [
     ],
     "active": true,
     "tripBuilder": true,
-    "bookingMode": "inquiry",
+    "bookingMode": "deposit",
+    "photographyDepositDollars": 500,
     "requiresConfirmation": true,
     "publishedBasePrice": null,
     "publishedPriceUnit": null,
@@ -1296,7 +1297,8 @@ export const MASTER_ADD_ONS = [
     ],
     "active": true,
     "tripBuilder": true,
-    "bookingMode": "inquiry",
+    "bookingMode": "deposit",
+    "photographyDepositDollars": 500,
     "requiresConfirmation": true,
     "publishedBasePrice": null,
     "publishedPriceUnit": null,
@@ -1318,16 +1320,12 @@ export const MASTER_ADD_ONS = [
     "name": "Professional Adventure Photography",
     "operator": "Donna Lobman Photography",
     "category": "photography",
-    "season": "winter",
-    "availableMonths": [
-      11,
-      12,
-      1,
-      2
-    ],
+    "season": "year-round",
+    "availableMonths": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
     "active": true,
     "tripBuilder": true,
-    "bookingMode": "inquiry",
+    "bookingMode": "deposit",
+    "photographyDepositDollars": 500,
     "requiresConfirmation": true,
     "publishedBasePrice": null,
     "publishedPriceUnit": null,
@@ -1336,10 +1334,10 @@ export const MASTER_ADD_ONS = [
     "photographyProposal": "Professional adventure and vacation photographs, with coverage tailored to your group.",
     "description": "Make your Alaska memories look as incredible as the adventure itself. Capture Jeep wheeling, glacier landscapes, mountain scenery, and fun candid moments. Perfect for couples, families, friends, or anyone who wants beautiful photos of their trip.",
     "includesAOE": [
-      "Guided winter off-road Jeep expedition",
+      "Guided off-road Jeep expedition",
       "Scenic photo stops along the trail where safe and accessible",
       "Jeep, scenery, group, and candid photo opportunities",
-      "Hot lunch and warm drinks during the glacier excursion"
+      "Seasonal scenery and personalized photo stops"
     ],
     "status": "Custom photography quote — details and availability confirmed before booking"
   }

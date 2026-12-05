@@ -1,3 +1,4 @@
+// AOE_SHARED_STEP2_EXCURSIONS_V3
 // AOE_SUMMER_STEP2_OFFROAD_INCLUDED_V2
 // AOE_SUMMER_STEP2_OFFROAD_INCLUDED_V1
 // AOE_PHOTO_DEPOSIT_V1 — local-only safe patch.
@@ -23,7 +24,7 @@ export default function GuidedAddOnFlow({
   onPhotographyToggle,
   onFinish,
 }) {
-  const isSummer = season === "summer";
+  const isSummer = true; // Shared presentation only; actual excursion groups remain season-filtered.
   const excursionImage = items.find(item => item.category === "helicopter" && item.image)?.image || items.find(item => item.image)?.image;
   const [path, setPath] = useState(() => selectedIds.length ? "explore" : "");
   const [categoryId, setCategoryId] = useState("");
@@ -50,9 +51,9 @@ export default function GuidedAddOnFlow({
 
   // Display all three photography types directly. No extra type/category step.
   const shownPhotos = [
-    "donna-knik-intimate",
-    "donna-knik-adventure",
     "donna-knik-ultimate",
+    "donna-knik-adventure",
+    "donna-knik-intimate",
   ].map(id => photographyItems.find(item => item.id === id)).filter(Boolean);
 
   function chooseWheeling() {
@@ -73,7 +74,7 @@ export default function GuidedAddOnFlow({
     if (nextChoice === "done") setNextChoice("ask");
   }
 
-  const photographyPanel = readyForPhotography && photographyItems.length > 0 ? (
+  const photographyPanel = photographyItems.length > 0 ? (
     <div className="rounded-2xl border border-white/15 bg-neutral-950/75 p-4 sm:p-5">
               <h3 className="text-lg font-extrabold text-white">Would you like to add professional photography?</h3>
               <p className="mt-1 text-sm text-neutral-400">Optional; doesn't use another adventure day. A $500 deposit secures your photography request at checkout.</p>
@@ -107,6 +108,13 @@ export default function GuidedAddOnFlow({
 
   return (
     <>
+    {photographyPanel && (
+      <details  className="mt-5 rounded-2xl border border-white/15 bg-neutral-900/35 p-4">
+        <summary className="cursor-pointer text-base font-extrabold text-white">Add Professional Photography (Optional)</summary>
+        <p className="mt-2 text-sm text-neutral-400">Capture your Alaska adventure with a professional photographer. No additional adventure day required.</p>
+        <div className="mt-3">{photographyPanel}</div>
+      </details>
+    )}
     <section className="mt-6 space-y-5 rounded-3xl border border-orange-400/25 bg-neutral-900/35 p-4 sm:p-6" aria-label="Choose add-on excursions">
       <div>
         <h2 className="text-2xl font-extrabold text-white sm:text-3xl">{isSummer ? "Want to add more adventure?" : "Would you like to add other Alaska excursions along the way, or just go wheeling?"}</h2>
@@ -227,14 +235,7 @@ export default function GuidedAddOnFlow({
         </div>
       )}
     </section>
-    {isSummer && photographyPanel && (
-      !path && !selectedPhotographyId ? (
-        <details className="mt-6 rounded-2xl border border-white/15 bg-neutral-900/35 p-4">
-          <summary className="cursor-pointer text-sm font-bold text-white">Optional: Professional photography</summary>
-          <div className="mt-3">{photographyPanel}</div>
-        </details>
-      ) : <div className="mt-6">{photographyPanel}</div>
-    )}
+
     </>
   );
 }
