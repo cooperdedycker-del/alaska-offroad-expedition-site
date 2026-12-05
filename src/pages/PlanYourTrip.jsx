@@ -1,3 +1,5 @@
+// AOE_SUMMER_STEP2_OFFROAD_INCLUDED_V2
+// AOE_SUMMER_STEP2_OFFROAD_INCLUDED_V1
 // AOE_STEP_ONE_SIMPLE_SEATS_V1
 // AOE_PHOTO_DEPOSIT_V1 — local-only safe patch.
 import ExperienceDetailsModal from "../components/ExperienceDetailsModal";
@@ -1483,6 +1485,7 @@ function toggleExperience(experienceId) {
     return true;
   });
   const isSummerDayTrip = dayTripOnly && tripSeason === "summer";
+  const summerOffroadIncluded = !dayTripOnly && tripSeason === "summer";
   // Summer day trips with priced experiences go through Stripe, just like winter.
   // A partner with no confirmed published price must first receive an inquiry.
   // Multi-day summer supports either one AOE driver or a passenger-only group.
@@ -2023,17 +2026,19 @@ function toggleExperience(experienceId) {
               <div className="mb-10 text-center">
 
                 <div className="text-sm font-bold uppercase tracking-widest text-orange-400">
-                  Step 2 — Build Your Alaska Adventure
+                  {summerOffroadIncluded ? "Step 2 — Customize Your Expedition" : "Step 2 — Build Your Alaska Adventure"}
                 </div>
 
                 <h1 className="mt-3 text-4xl font-extrabold md:text-5xl">
-                 {dayTripOnly ? "Build Your Day Trip" : "Build Your Expedition"}
+                 {summerOffroadIncluded ? "Your Off-Road Adventure Starts Here" : dayTripOnly ? "Build Your Day Trip" : "Build Your Expedition"}
                 </h1>
 
                 <p className="mx-auto mt-4 max-w-3xl text-lg text-neutral-300">
                   {dayTripOnly
                     ? "Choose one Jeep adventure or a local Alaska excursion."
-                    : "Choose how you would like to spend your adventure days."}
+                    : summerOffroadIncluded
+                      ? "Every summer expedition is built around guided off-road trails, backcountry camping and exploring Alaska."
+                      : "Choose how you would like to spend your adventure days."}
                 </p>
 
                 <p className="mt-4 text-sm font-semibold text-orange-300">
@@ -2047,6 +2052,23 @@ function toggleExperience(experienceId) {
 
               </div>
 
+              {summerOffroadIncluded && (
+                <section className="mb-5 rounded-2xl border border-emerald-400/30 bg-emerald-500/10 p-5" aria-label="Included summer expedition">
+                  <h2 className="text-xl font-extrabold text-emerald-200">✓ Your Off-Road Expedition Is Included</h2>
+                  <div className="mt-4 grid items-center gap-5 md:grid-cols-2">
+                    <img src="/images/guidedday1.png" alt="Guided off-road expedition through Alaska's backcountry" loading="lazy" className="aspect-video w-full rounded-xl object-cover" />
+                    <div>
+                      <p className="text-sm leading-relaxed text-neutral-200">Explore Alaska beyond the pavement. We plan guided trails, remote destinations and backcountry camping, with lodging along the way as needed.</p>
+                      <div className="mt-4 grid gap-x-3 gap-y-2 text-sm text-neutral-200 sm:grid-cols-2 md:grid-cols-1 xl:grid-cols-2">
+                        <span>✓ Guided off-road trails</span>
+                        <span>✓ Backcountry camping</span>
+                        <span>✓ Remote Alaska exploration</span>
+                        <span>✓ Personalized itinerary</span>
+                      </div>
+                    </div>
+                  </div>
+                </section>
+              )}
               {/* AVAILABLE ADVENTURE DAYS: separates primary expedition from add-ons */}
 <div className="rounded-2xl border border-white/10 bg-neutral-900 p-5">
 
@@ -2054,7 +2076,7 @@ function toggleExperience(experienceId) {
 
     <div>
       <h3 className="text-lg font-bold">
-        Available Adventure Days
+        {summerOffroadIncluded ? "Optional Excursion Days" : "Available Adventure Days"}
       </h3>
 
       <p className="mt-1 text-sm text-neutral-400">
@@ -2062,7 +2084,9 @@ function toggleExperience(experienceId) {
           ? "One adventure may be selected for this date."
           : tripSeason === "winter" && nights > 0
             ? "One day is reserved for Knik Glacier; spend the remaining days wheeling or exploring Alaska."
-            : "Use these days for guided Jeep wheeling or optional Alaska excursions."}
+            : summerOffroadIncluded
+              ? "Add local excursions to your off-road itinerary if you wish. No add-ons are required."
+              : "Use these days for guided Jeep wheeling or optional Alaska excursions."}
       </p>
     </div>
 
@@ -2072,7 +2096,7 @@ function toggleExperience(experienceId) {
       </div>
 
       <div className="text-xs text-neutral-400">
-        Adventure days scheduled
+        {summerOffroadIncluded ? "Excursion days selected" : "Adventure days scheduled"}
       </div>
     </div>
 
@@ -2080,7 +2104,7 @@ function toggleExperience(experienceId) {
 
   {!dayTripOnly && usedAdventureDays >= availableAdventureDays && availableAdventureDays > 0 && (
     <p className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-300">
-      All available adventure days are scheduled. Remove an optional excursion or extend your trip to add another.
+      {summerOffroadIncluded ? "All optional excursion slots are filled. Remove an excursion or extend your trip to add another. Your off-road expedition is still included." : "All available adventure days are scheduled. Remove an optional excursion or extend your trip to add another."}
     </p>
   )}
 
@@ -2220,7 +2244,7 @@ function toggleExperience(experienceId) {
               )}
               {/* NO EXPERIENCES AVAILABLE */}
 
-{visibleExperiences.length === 0 && (
+{visibleExperiences.length === 0 && !summerOffroadIncluded && (
 
                 <div className="mt-8 rounded-2xl border border-white/10 bg-neutral-900 p-6 text-center">
 
@@ -2329,7 +2353,7 @@ guestCount={guestCount}
 
               {step === 2 && (
                 <div className="mt-2 text-sm text-orange-300">
-                      {`${selectedExperiences.length} adventure${selectedExperiences.length !== 1 ? "s" : ""} selected`}
+                      {summerOffroadIncluded ? `Off-road expedition included · ${selectedPartnerExperiences.length} excursion${selectedPartnerExperiences.length !== 1 ? "s" : ""} selected` : `${selectedExperiences.length} adventure${selectedExperiences.length !== 1 ? "s" : ""} selected`}
                 </div>
               )}
 
@@ -2342,7 +2366,7 @@ guestCount={guestCount}
               className={primaryButton}
             >
               {step === 1
-                ? "See Available Adventures →"
+                ? summerOffroadIncluded ? "Customize Your Expedition →" : "See Available Adventures →"
                 : "Continue to Build Itinerary →"}
             </button>
 

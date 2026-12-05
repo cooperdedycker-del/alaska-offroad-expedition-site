@@ -1,3 +1,5 @@
+// AOE_SUMMER_STEP2_OFFROAD_INCLUDED_V2
+// AOE_SUMMER_STEP2_OFFROAD_INCLUDED_V1
 // AOE_PHOTO_DEPOSIT_V1 — local-only safe patch.
 import { useMemo, useState } from "react";
 import { getSummerExplorerGroups } from "../data/summerExplorer";
@@ -21,6 +23,8 @@ export default function GuidedAddOnFlow({
   onPhotographyToggle,
   onFinish,
 }) {
+  const isSummer = season === "summer";
+  const excursionImage = items.find(item => item.category === "helicopter" && item.image)?.image || items.find(item => item.image)?.image;
   const [path, setPath] = useState(() => selectedIds.length ? "explore" : "");
   const [categoryId, setCategoryId] = useState("");
   const [nextChoice, setNextChoice] = useState(() => selectedIds.length ? "ask" : "choose");
@@ -42,7 +46,7 @@ export default function GuidedAddOnFlow({
   const availableTours = selectedGroup?.items.filter(item => !selectedSet.has(item.id)) || [];
   const canChoose = remaining > 0 && availableGroups.length > 0;
   const pickingTours = path === "explore" && canChoose && nextChoice === "choose";
-  const readyForPhotography = path === "wheeling" || (path === "explore" && (!canChoose || nextChoice === "done"));
+  const readyForPhotography = (isSummer && !path) || path === "wheeling" || (path === "explore" && (!canChoose || nextChoice === "done"));
 
   // Display all three photography types directly. No extra type/category step.
   const shownPhotos = [
@@ -54,7 +58,7 @@ export default function GuidedAddOnFlow({
   function chooseWheeling() {
     // Optional partner tours are removed; included expedition and Knik remain.
     selectedTours.forEach(tour => onToggle(tour.id));
-    setPath("wheeling");
+    setPath(isSummer ? "" : "wheeling");
     setCategoryId("");
     setNextChoice("done");
   }
@@ -69,36 +73,85 @@ export default function GuidedAddOnFlow({
     if (nextChoice === "done") setNextChoice("ask");
   }
 
+  const photographyPanel = readyForPhotography && photographyItems.length > 0 ? (
+    <div className="rounded-2xl border border-white/15 bg-neutral-950/75 p-4 sm:p-5">
+              <h3 className="text-lg font-extrabold text-white">Would you like to add professional photography?</h3>
+              <p className="mt-1 text-sm text-neutral-400">Optional; doesn't use another adventure day. A $500 deposit secures your photography request at checkout.</p>
+              <div className="mt-4 flex flex-wrap gap-3">
+                <button type="button" onClick={() => setPhotoChoice("yes")} aria-pressed={photoChoice === "yes"} className={`rounded-xl border px-5 py-3 text-sm font-semibold ${photoChoice === "yes" ? "border-orange-400 bg-orange-500/15 text-orange-200" : "border-white/30 text-white"}`}>Yes, explore options</button>
+                <button type="button" onClick={() => { if (selectedPhotographyId) onPhotographyToggle?.(selectedPhotographyId); setPhotoChoice("no"); }} aria-pressed={photoChoice === "no"} className={`rounded-xl border px-5 py-3 text-sm font-semibold ${photoChoice === "no" ? "border-orange-400 bg-orange-500/15 text-orange-200" : "border-white/30 text-white"}`}>No thanks</button>
+              </div>
+              {photoChoice === "yes" && (
+                <div className="mt-5 space-y-4">
+                  <h4 className="text-base font-bold text-white">Choose your photography experience</h4>
+                  <div className="grid gap-3 md:grid-cols-3">
+                    {shownPhotos.map(item => (
+                      <button type="button" key={item.id}
+                        onClick={() => onPhotographyToggle?.(item.id)}
+                        aria-pressed={selectedPhotographyId === item.id}
+                        className={`overflow-hidden rounded-xl border text-left transition hover:border-orange-400 ${selectedPhotographyId === item.id ? "border-orange-400 bg-orange-500/15" : "border-white/20 bg-neutral-900"}`}>
+                        {item.image && <img src={item.image} alt="" loading="lazy" className="h-36 w-full object-cover" />}
+                        <span className="block p-4">
+                          <strong className="block text-base text-white">{item.name}</strong>
+                          <span className="mt-2 block text-sm leading-6 text-neutral-300">{item.description}</span>
+                          <span className="mt-3 block text-xs font-bold text-orange-200">{selectedPhotographyId === item.id ? "✓ Selected — click to remove" : "Add with $500 deposit"}</span>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                  {selectedPhotographyId && <p className="text-xs font-bold text-orange-200">Your $500 photography deposit is collected at checkout and credited toward the final photography price. Final coverage and photographer availability must be confirmed.</p>}
+                </div>
+              )}
+            </div>
+  ) : null;
+
   return (
+    <>
     <section className="mt-6 space-y-5 rounded-3xl border border-orange-400/25 bg-neutral-900/35 p-4 sm:p-6" aria-label="Choose add-on excursions">
       <div>
-        <h2 className="text-2xl font-extrabold text-white sm:text-3xl">Would you like to add other Alaska excursions along the way, or just go wheeling?</h2>
+        <h2 className="text-2xl font-extrabold text-white sm:text-3xl">{isSummer ? "Want to add more adventure?" : "Would you like to add other Alaska excursions along the way, or just go wheeling?"}</h2>
+        {isSummer && <p className="mt-2 text-sm text-neutral-300">Add local Alaska excursions to your off-road expedition. We’ll incorporate them into your itinerary along the way.</p>}
       </div>
 
       {/* QUESTION 1: compact choices, deliberately no photos */}
-      {!path && (
+      {!isSummer && !path && (
         <div className="grid gap-3 sm:grid-cols-2">
           <button type="button" onClick={chooseWheeling} className="rounded-2xl border border-white/25 bg-neutral-950 p-5 text-left hover:border-orange-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-orange-400">
-            <span className="block text-lg font-extrabold text-white">Just go wheeling</span>
-            <span className="mt-2 block text-sm text-neutral-300">Spend your available days exploring Alaska in our Jeeps.</span>
-            <span className="mt-4 block text-sm font-bold text-orange-300">Choose wheeling →</span>
+            <span className="block text-lg font-extrabold text-white">{isSummer ? "Off-Road Expedition Only" : "Just go wheeling"}</span>
+            <span className="mt-2 block text-sm text-neutral-300">{isSummer ? "Hit the trails, camp in the backcountry and explore Alaska. No additional excursions needed." : "Spend your available days exploring Alaska in our Jeeps."}</span>
+            <span className="mt-4 block text-sm font-bold text-orange-300">{isSummer ? "Keep It Off-Road →" : "Choose wheeling →"}</span>
           </button>
           <button type="button" onClick={() => { setPath("explore"); setNextChoice("choose"); }} className="rounded-2xl border border-white/25 bg-neutral-950 p-5 text-left hover:border-orange-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-orange-400">
-            <span className="block text-lg font-extrabold text-white">Explore other Alaska excursions</span>
-            <span className="mt-2 block text-sm text-neutral-300">Browse excursions available during your trip.</span>
-            <span className="mt-4 block text-sm font-bold text-orange-300">Explore excursions →</span>
+            <span className="block text-lg font-extrabold text-white">{isSummer ? "Off-Road + Excursions" : "Explore other Alaska excursions"}</span>
+            <span className="mt-2 block text-sm text-neutral-300">{isSummer ? "The same off-road adventure, with additional Alaska experiences built into your trip." : "Browse excursions available during your trip."}</span>
+            <span className="mt-4 block text-sm font-bold text-orange-300">{isSummer ? "Explore Add-Ons →" : "Explore excursions →"}</span>
           </button>
         </div>
+      )}
+
+      {isSummer && !path && (
+        canChoose ? (
+          <button type="button" onClick={() => { setPath("explore"); setNextChoice("choose"); }} className="flex w-full flex-col gap-4 rounded-2xl border border-white/25 bg-neutral-950 p-4 text-left transition hover:border-orange-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-orange-400 sm:flex-row sm:items-center sm:p-5">
+            {excursionImage && <img src={excursionImage} alt="Optional local Alaska excursion" loading="lazy" className="aspect-video w-full rounded-xl object-cover sm:w-2/5" />}
+            <span className="flex-1">
+              <span className="block text-lg font-extrabold text-white">Explore Local Excursions</span>
+              <span className="mt-2 block text-sm text-neutral-300">Discover additional Alaska experiences to add to your off-road itinerary.</span>
+              <span className="mt-4 block text-sm font-bold text-orange-300">Explore Add-Ons →</span>
+            </span>
+          </button>
+        ) : (
+          <p className="rounded-xl border border-white/15 bg-neutral-950/80 p-4 text-sm text-neutral-300">No additional excursions are available for these dates. Your off-road expedition is included.</p>
+        )
       )}
 
       {path && (
         <div className="space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
-            <p className="font-semibold text-white">{path === "wheeling" ? "✓ Wheeling only" : "✓ Add-on excursions"}</p>
-            <button type="button" onClick={() => { setPath(""); setCategoryId(""); setNextChoice("choose"); }} className="rounded-lg border border-white/30 px-3 py-2 text-xs font-bold text-orange-200 hover:bg-white/10">Change my answer</button>
+            <p className="font-semibold text-white">{isSummer ? (path === "wheeling" ? "✓ Off-road expedition only" : "✓ Off-road expedition + optional excursions") : (path === "wheeling" ? "✓ Wheeling only" : "✓ Add-on excursions")}</p>
+            <button type="button" onClick={() => { if (isSummer) { if (selectedTours.length && !window.confirm("Remove all selected local excursions? Your off-road expedition will remain included.")) return; chooseWheeling(); } else { setPath(""); setCategoryId(""); setNextChoice("choose"); } }} className="rounded-lg border border-white/30 px-3 py-2 text-xs font-bold text-orange-200 hover:bg-white/10">{isSummer ? (selectedTours.length ? "Remove all excursions" : "Close excursions") : "Change my answer"}</button>
           </div>
 
-          {path === "wheeling" && <p className="rounded-xl border border-white/15 bg-neutral-950/80 p-4 text-sm text-neutral-300">Your available days will be focused on guided Jeep wheeling.</p>}
+          {path === "wheeling" && <p className="rounded-xl border border-white/15 bg-neutral-950/80 p-4 text-sm text-neutral-300">{isSummer ? "Your itinerary will focus on guided off-road trails, camping and exploring Alaska." : "Your available days will be focused on guided Jeep wheeling."}</p>}
 
           {path === "explore" && (
             <div className="space-y-5">
@@ -106,7 +159,7 @@ export default function GuidedAddOnFlow({
                 <div className="rounded-xl border border-orange-400/25 bg-orange-500/5 p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="font-bold text-white">Your selected excursions</h3>
-                    <p className="text-xs text-orange-200">{selectedTours.length} of {maxAddOns} optional adventure days</p>
+                    <p className="text-xs text-orange-200">{selectedTours.length} of {maxAddOns} {isSummer ? "optional excursion days" : "optional adventure days"}</p>
                   </div>
                   <div className="mt-3 space-y-2">
                     {selectedTours.map((tour, index) => (
@@ -122,7 +175,7 @@ export default function GuidedAddOnFlow({
               {nextChoice === "ask" && canChoose && (
                 <div className="rounded-xl border border-white/20 bg-neutral-950 p-4">
                   <h3 className="text-lg font-extrabold text-white">Would you like to add another excursion?</h3>
-                  <p className="mt-1 text-sm text-neutral-400">You have {remaining} optional adventure {remaining === 1 ? "day" : "days"} remaining.</p>
+                  <p className="mt-1 text-sm text-neutral-400">You have {remaining} optional {isSummer ? "excursion" : "adventure"} {remaining === 1 ? "day" : "days"} remaining.</p>
                   <div className="mt-4 flex flex-wrap gap-3">
                     <button type="button" onClick={() => setNextChoice("choose")} className="rounded-xl bg-orange-500 px-5 py-3 text-sm font-bold text-black hover:bg-orange-400">Yes, show me more</button>
                     <button type="button" onClick={() => setNextChoice("done")} className="rounded-xl border border-white/30 px-5 py-3 text-sm font-bold text-white hover:bg-white/10">No, I'm finished</button>
@@ -162,42 +215,11 @@ export default function GuidedAddOnFlow({
                 </div>
               )}
 
-              {!canChoose && <p className="rounded-xl border border-white/15 bg-neutral-950 p-4 text-sm text-neutral-300">{remaining === 0 ? "All optional adventure days have been assigned." : "No additional excursions are listed for this season."}</p>}
+              {!canChoose && <p className="rounded-xl border border-white/15 bg-neutral-950 p-4 text-sm text-neutral-300">{remaining === 0 ? (isSummer ? "All optional excursion slots are filled. Your off-road expedition is included." : "All optional adventure days have been assigned.") : "No additional excursions are listed for this season."}</p>}
             </div>
           )}
 
-          {/* Optional question only AFTER the excursion choices have finished. */}
-          {readyForPhotography && photographyItems.length > 0 && (
-            <div className="rounded-2xl border border-white/15 bg-neutral-950/75 p-4 sm:p-5">
-              <h3 className="text-lg font-extrabold text-white">Would you like to add professional photography?</h3>
-              <p className="mt-1 text-sm text-neutral-400">Optional; doesn't use another adventure day. A $500 deposit secures your photography request at checkout.</p>
-              <div className="mt-4 flex flex-wrap gap-3">
-                <button type="button" onClick={() => setPhotoChoice("yes")} aria-pressed={photoChoice === "yes"} className={`rounded-xl border px-5 py-3 text-sm font-semibold ${photoChoice === "yes" ? "border-orange-400 bg-orange-500/15 text-orange-200" : "border-white/30 text-white"}`}>Yes, explore options</button>
-                <button type="button" onClick={() => { if (selectedPhotographyId) onPhotographyToggle?.(selectedPhotographyId); setPhotoChoice("no"); }} aria-pressed={photoChoice === "no"} className={`rounded-xl border px-5 py-3 text-sm font-semibold ${photoChoice === "no" ? "border-orange-400 bg-orange-500/15 text-orange-200" : "border-white/30 text-white"}`}>No thanks</button>
-              </div>
-              {photoChoice === "yes" && (
-                <div className="mt-5 space-y-4">
-                  <h4 className="text-base font-bold text-white">Choose your photography experience</h4>
-                  <div className="grid gap-3 md:grid-cols-3">
-                    {shownPhotos.map(item => (
-                      <button type="button" key={item.id}
-                        onClick={() => onPhotographyToggle?.(item.id)}
-                        aria-pressed={selectedPhotographyId === item.id}
-                        className={`overflow-hidden rounded-xl border text-left transition hover:border-orange-400 ${selectedPhotographyId === item.id ? "border-orange-400 bg-orange-500/15" : "border-white/20 bg-neutral-900"}`}>
-                        {item.image && <img src={item.image} alt="" loading="lazy" className="h-36 w-full object-cover" />}
-                        <span className="block p-4">
-                          <strong className="block text-base text-white">{item.name}</strong>
-                          <span className="mt-2 block text-sm leading-6 text-neutral-300">{item.description}</span>
-                          <span className="mt-3 block text-xs font-bold text-orange-200">{selectedPhotographyId === item.id ? "✓ Selected — click to remove" : "Add with $500 deposit"}</span>
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                  {selectedPhotographyId && <p className="text-xs font-bold text-orange-200">Your $500 photography deposit is collected at checkout and credited toward the final photography price. Final coverage and photographer availability must be confirmed.</p>}
-                </div>
-              )}
-            </div>
-          )}
+          {!isSummer && photographyPanel}
 
           {readyForPhotography && (
             <button type="button" onClick={onFinish} className="w-full rounded-xl bg-orange-500 px-6 py-4 text-sm font-extrabold text-black hover:bg-orange-400 sm:w-auto">Continue with my trip →</button>
@@ -205,5 +227,14 @@ export default function GuidedAddOnFlow({
         </div>
       )}
     </section>
+    {isSummer && photographyPanel && (
+      !path && !selectedPhotographyId ? (
+        <details className="mt-6 rounded-2xl border border-white/15 bg-neutral-900/35 p-4">
+          <summary className="cursor-pointer text-sm font-bold text-white">Optional: Professional photography</summary>
+          <div className="mt-3">{photographyPanel}</div>
+        </details>
+      ) : <div className="mt-6">{photographyPanel}</div>
+    )}
+    </>
   );
 }
