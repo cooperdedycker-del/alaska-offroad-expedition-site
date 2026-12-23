@@ -1,3 +1,4 @@
+import { DAY_TRIP_DRIVER_RATES, DAY_TRIP_PASSENGER_RATES } from "./dayTripPricing.mjs";
 import { partnerMarkedUpUnitCents } from "./bookingPricing.mjs";
 import { MASTER_ADD_ONS } from "./addOnCatalog.js";
 
@@ -50,8 +51,8 @@ export const BOOKING_RATES = {
   summerExpeditionJeepIncluded: true,
 
   // WINTER KNIK GLACIER
-  winterKnikDriver: 695,
-  winterKnikPassenger: 350,
+  winterKnikDriver: DAY_TRIP_DRIVER_RATES.winter,
+  winterKnikPassenger: DAY_TRIP_PASSENGER_RATES.winter,
 
   // Optional winter lodging
   airbnbNight: 300,
@@ -87,8 +88,8 @@ export const SEASONAL_RATES = {
     jeepRentalDay: 350, // legacy reference; NOT independently charged
     partnerTransferPerExcursion: 250,
     // Standalone day-trip only. For multi-day winter bookings Knik is included.
-    knikDriver: 695,
-    knikPassenger: 350,
+    knikDriver: DAY_TRIP_DRIVER_RATES.winter,
+    knikPassenger: DAY_TRIP_PASSENGER_RATES.winter,
   },
 };
 
@@ -117,19 +118,18 @@ export const experiences = [
       4,
       5
     ],
-    "durationHours": 8,
+    "duration": "6–8 hours",
     "pricingType": "driverPassenger",
-    "driverPrice": 695,
-    "passengerPrice": 350,
+    "driverPrice": DAY_TRIP_DRIVER_RATES.winter,
+    "passengerPrice": DAY_TRIP_PASSENGER_RATES.winter,
     "maxDrivers": 2,
     "maxPassengers": 11,
     "transportationIncluded": true,
     "location": "Knik Glacier, Alaska",
-    "image": "/images/knik-winter-package.png",
-    "description": "Explore Knik Glacier in an expedition-ready Jeep Gladiator. Drive one of our rigs or ride with an experienced guide. Experience frozen icebergs, incredible glacier scenery, a hot lunch, and warm beverages.",
+    "image": "/images/excursions/winterknik.jpg",
+    "description": "Join us for a 6–8-hour guided 4x4 adventure to Knik Glacier. Drive one of our expedition-ready Jeeps or ride as a passenger. From Anchorage, allow approximately 45 minutes of travel each way to and from the trailhead. From the trailhead, expect about one hour of off-road driving each way to the glacier lake, plus approximately an hour and a half exploring the frozen lake and walking among the icebergs, as conditions allow. We can stop along the way to pick up food and drinks if needed. Food and drinks are not included in this day trip.",
     "active": true,
     "images": [
-      "/images/knik-winter-package.png",
       "/images/excursions/winterknik.jpg"
     ],
     "legacyExcursionKey": "Knik Winter Expedition"

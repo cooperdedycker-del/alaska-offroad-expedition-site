@@ -1,3 +1,4 @@
+import { DAY_TRIP_DRIVER_RATES, DAY_TRIP_PASSENGER_RATES } from "./dayTripPricing.mjs";
 export const expeditionPackages = [
 
   {
@@ -5,16 +6,16 @@ export const expeditionPackages = [
     slug: "winter-knik-glacier",
 
     name: "Winter Knik Glacier Experience",
-    duration: "Full Day",
+    duration: "6–8 hours",
 
     seasonLabel: "November – February",
     availableMonths: [11, 12, 1, 2],
 
     shortDescription:
-      "Take a guided winter expedition through Alaska's backcountry to the Knik Glacier. Drive one of our expedition rigs or ride along and experience one of Alaska's most incredible winter destinations.",
+      "Join us for a 6–8-hour guided 4x4 adventure to Knik Glacier. Drive one of our expedition-ready Jeeps or ride as a passenger. From Anchorage, allow approximately 45 minutes of travel each way to and from the trailhead. From the trailhead, expect about one hour of off-road driving each way to the glacier lake, plus approximately an hour and a half exploring the frozen lake and walking among the icebergs, as conditions allow. We can stop along the way to pick up food and drinks if needed. Food and drinks are not included in this day trip.",
 
     includes: [
-      "Full-day guided Knik Glacier expedition",
+      "6–8-hour guided Knik Glacier expedition",
       "Expedition-ready off-road vehicles",
       "Choose to drive or ride as a passenger",
       "Experienced off-road guides",
@@ -23,15 +24,15 @@ export const expeditionPackages = [
       "Remote Alaska glacier experience",
     ],
 
-    image: "/images/knik-winter-package.png",
+    image: "/images/excursions/winterknik.jpg",
 
     maxDrivers: 2,
     maxPassengers: 11,
 
-    driverPrice: 695,
-    passengerPrice: 350,
+    driverPrice: DAY_TRIP_DRIVER_RATES.winter,
+    passengerPrice: DAY_TRIP_PASSENGER_RATES.winter,
 
-    priceLabel: "Drivers $695 • Passengers $350",
+    priceLabel: "Drivers $" + DAY_TRIP_DRIVER_RATES.winter + " • Passengers $" + DAY_TRIP_PASSENGER_RATES.winter,
     priceNote: "Full payment due at booking",
 
     paymentType: "full",
@@ -176,7 +177,7 @@ export const vacationPackages = [
       "Experience Alaska's frozen backcountry in one of our expedition-ready Jeeps.",
     experienceIds: ["winter-knik-glacier"],
     lodgingNights: 0,
-    image: "/images/knik-winter-package.png",
+    image: "/images/excursions/winterknik.jpg",
     active: true,
   },
 
@@ -190,7 +191,7 @@ export const vacationPackages = [
       "gunsight-alpine-morning",
     ],
     lodgingNights: 0,
-    image: "/images/knik-winter-package.png",
+    image: "/images/excursions/winterknik.jpg",
     active: true,
   },
 
@@ -204,7 +205,7 @@ export const vacationPackages = [
       "gunsight-frozen-waters",
     ],
     lodgingNights: 0,
-    image: "/images/knik-winter-package.png",
+    image: "/images/excursions/winterknik.jpg",
     active: true,
   },
 ];

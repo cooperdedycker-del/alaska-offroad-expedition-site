@@ -2,7 +2,7 @@
 import Stripe from "stripe";
 import { getMasterAddOn } from "../src/data/addOnCatalog.js";
 import { partnerExperienceTotalCents, quotedBookingAmounts } from "../src/data/bookingPricing.mjs";
-import {dayTripSeatTotal,partnerDayTripPrice,partnerDayTripTransport} from "../src/data/dayTripPricing.mjs";
+import {dayTripSeatTotal,partnerDayTripPrice,partnerDayTripTransport,DAY_TRIP_DRIVER_RATES,DAY_TRIP_PASSENGER_RATES} from "../src/data/dayTripPricing.mjs";
 import { google } from "googleapis";
 import { excursions, experiences, SEASONAL_RATES, BOOKING_RATES, getOperatingSeason } from "../src/data/experiences.js";
 
@@ -11,8 +11,8 @@ const ALASKA_TIME_ZONE = "America/Anchorage";
 const PACKAGE_CONFIG = {
   "winter-knik-glacier": {
     name: "Winter Knik Glacier Experience",
-    driverPrice: 695,
-    passengerPrice: 350,
+    driverPrice: DAY_TRIP_DRIVER_RATES.winter,
+    passengerPrice: DAY_TRIP_PASSENGER_RATES.winter,
     maxDrivers: 2,
     maxPassengers: 11,
     availableMonths: [11, 12, 1, 2],

@@ -404,7 +404,7 @@ function buildBaselineItinerary({ arrivalDate, departureDate, dayTripOnly, tripS
       if (isKnik) {
         type = "knik";
         title = "Knik Glacier Jeep Expedition";
-        description = "Drive or ride in an AOE Jeep on the guided off-road journey toward Knik Glacier. Explore the glacier area with hot lunch and warm drinks, as conditions allow.";
+        description = "Join us for a 6–8-hour guided 4x4 adventure to Knik Glacier. Drive one of our expedition-ready Jeeps or ride as a passenger. From Anchorage, allow approximately 45 minutes of travel each way to and from the trailhead. From the trailhead, expect about one hour of off-road driving each way to the glacier lake, plus approximately an hour and a half exploring the frozen lake and walking among the icebergs, as conditions allow. We can stop along the way to pick up food and drinks if needed. Food and drinks are not included in this day trip.";
       } else if (isSummerWheeling) {
         title = "Guided Alaska Jeep Wheeling";
         description = "Drive or ride in an AOE Jeep. Your guide plans scenic trails, off-road terrain and photo stops around your group and the conditions.";
@@ -2216,10 +2216,10 @@ function toggleExperience(experienceId) {
                       <button type="button" onClick={() => toggleExperience("winter-knik-glacier")}
                         aria-pressed={hasKnik}
                         className={`flex w-full flex-col overflow-hidden rounded-2xl border text-left transition hover:border-orange-300 sm:flex-row ${hasKnik ? "border-orange-400 bg-orange-500/15" : "border-white/20 bg-neutral-900"}`}>
-                        <img src="/images/knik-winter-package.png" alt="Winter Knik Glacier in an AOE Jeep" className="aspect-video w-full bg-black object-contain sm:w-48" loading="lazy" />
+                        <img src="/images/excursions/winterknik.jpg" alt="Winter Knik Glacier in an AOE Jeep" className="aspect-video w-full bg-black object-contain sm:w-48" loading="lazy" />
                         <span className="flex flex-1 flex-col justify-center p-5">
                           <strong className="text-xl text-white">Knik Glacier 4x4 Day Trip</strong>
-                          <span className="mt-2 text-sm text-neutral-300">Drive an AOE Jeep or ride as a passenger. Includes a hot lunch and warm drinks.</span>
+                          <span className="mt-2 text-sm text-neutral-300">Join us for a 6–8-hour guided 4x4 adventure to Knik Glacier. Drive one of our expedition-ready Jeeps or ride as a passenger. From Anchorage, allow approximately 45 minutes of travel each way to and from the trailhead. From the trailhead, expect about one hour of off-road driving each way to the glacier lake, plus approximately an hour and a half exploring the frozen lake and walking among the icebergs, as conditions allow. We can stop along the way to pick up food and drinks if needed. Food and drinks are not included in this day trip.</span>
                           <span className="mt-2 text-sm font-bold text-orange-300">{aoeDayTripSeatsValid ? `$${dayTripSeatTotal({ season: "winter", guests: Number(guestCount), drivers: Number(driverCount) }).toLocaleString()} for your group` : "Larger group — request a custom quote"}</span>
                           <span className="mt-3 font-extrabold text-orange-200">{hasKnik ? "✓ Selected — Click to remove" : "+ Choose Knik Glacier"}</span>
                         </span>

@@ -1,6 +1,8 @@
+// AOE_KNIK_SEATS_995_495_V2
+// AOE_KNIK_PASSENGER_495_V1
 /** Standalone AOE day-trip rates only. Multi-day quotes use their existing rules. */
-export const DAY_TRIP_DRIVER_RATES = Object.freeze({ summer: 1000, winter: 695 });
-export const DAY_TRIP_PASSENGER_RATES = Object.freeze({ summer: 600, winter: 350 });
+export const DAY_TRIP_DRIVER_RATES = Object.freeze({ summer: 1000, winter: 995 });
+export const DAY_TRIP_PASSENGER_RATES = Object.freeze({ summer: 600, winter: 495 });
 export const DAY_TRIP_TRANSFER_PER_FOUR = 350;
 export const DAY_TRIP_PARTNER_MARKUP = 0.05;
 export const DAY_TRIP_PARTNER_ROUNDING = 5;
