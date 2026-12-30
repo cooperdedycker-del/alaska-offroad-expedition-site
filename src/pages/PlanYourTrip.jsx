@@ -15,6 +15,7 @@ import { partnerExperienceTotalCents, extendedStayDiscountRate } from "../data/b
 import { dayTripSeatTotal, partnerDayTripPrice, partnerDayTripTransport, DAY_TRIP_DRIVER_RATES, DAY_TRIP_PASSENGER_RATES } from "../data/dayTripPricing.mjs";
 import { expeditionPackages } from "../data/packages.js";
 import { useSearchParams } from "react-router-dom";
+import { readCampaign } from "../data/leadCapture.mjs";
 import { getVacationPackageById } from "../data/packages";
 import {
   experiences,
@@ -1723,6 +1724,7 @@ function toggleExperience(experienceId) {
           phone: guestInfo.phone?.trim() || "", dates: arrivalDate ? `${arrivalDate}${departureDate && departureDate !== arrivalDate ? ` to ${departureDate}` : ""}` : "Dates not selected",
           message: quoteSummary,
           source: `Trip Builder — quote from step ${step}`,
+          attribution: readCampaign(window.location.search),
         },
       }),
     });
@@ -2489,7 +2491,7 @@ function StepGuestReview({arrivalDate, departureDate, guestCount, tripSeason,
           body:JSON.stringify({form:{name:guestInfo.name,email:guestInfo.email,phone:guestInfo.phone,
             dates:`${arrivalDate} to ${departureDate}`,
             message:`Booking request: ${dayTripOnly ? "Day trip with an unpriced partner tour" : "Summer expedition with custom driver arrangement"}\nPreferred trail difficulty: ${dayTripOnly ? `Level ${trailLevel || "Not selected"}` : "Not applicable"}\nGuests: ${guestCount} (${driverCount} would like to drive; ${guestCount - driverCount} riding)\nNames: ${guestNames}\nDriving style: ${expeditionStyle}\nRequested experiences: ${selectedExperiences.join(", ") || "AOE guided off-road trip"}\nPhotography / elopement: ${photographyAddOns.find(p => p.id === selectedPhotographyId)?.name || "Not selected"} (quote pending)\nMailing address: ${guestInfo.address || "Not supplied"}\nNotes: ${guestInfo.notes || "None"}`,
-            source:"Trip Builder — custom quote request"}})
+            source:"Trip Builder — custom quote request", attribution: readCampaign(window.location.search)}})
         });
         const data = await response.json();
         if (!response.ok || !data.ok) throw new Error(data.error || "Unable to send your trip request.");

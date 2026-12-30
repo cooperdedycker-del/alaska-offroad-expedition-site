@@ -4,6 +4,7 @@ import HomepageExperienceCatalog from "./HomepageExperienceCatalog";
 import Sponsors from "./Sponsors";
 import FAQ from "./FAQ";
 import Merch from "./Merch";
+import { campaignHref, readCampaign } from "./data/leadCapture.mjs";
 
 
 
@@ -148,9 +149,14 @@ function WelcomeIntro() {
           <span>Choose Your Adventures</span><span className="text-orange-400" aria-hidden="true">→</span>
           <span>We Handle the Rest</span>
         </div>
-        <a href="/plan-your-trip" className="mt-7 inline-flex items-center justify-center rounded-xl border border-orange-300/50 bg-gradient-to-r from-orange-600 via-orange-500 to-amber-500 px-7 py-3 text-sm font-extrabold text-white shadow-[0_0_20px_rgba(249,115,22,0.4)] transition hover:brightness-110 sm:text-base">
-          Build Your Alaska Expedition <span aria-hidden="true" className="ml-2">→</span>
-        </a>
+        <div className="mt-7 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
+          <a href={campaignHref("/plan-your-trip", window.location.search)} className="inline-flex items-center justify-center rounded-xl border border-orange-300/50 bg-gradient-to-r from-orange-600 via-orange-500 to-amber-500 px-7 py-3 text-sm font-extrabold text-white shadow-[0_0_20px_rgba(249,115,22,0.4)] transition hover:brightness-110 sm:text-base">
+            Build Your Alaska Expedition <span aria-hidden="true" className="ml-2">→</span>
+          </a>
+          <a href={campaignHref("/multi-day-expeditions", window.location.search)} className="inline-flex items-center justify-center rounded-xl border border-orange-400/50 bg-neutral-950 px-6 py-3 text-sm font-extrabold text-orange-200 transition hover:bg-orange-500/10 sm:text-base">
+            Get Help Planning a Multi-Day Trip →
+          </a>
+        </div>
       </div>
     </section>
   );
@@ -361,6 +367,7 @@ function Contact() {
             dates: form.dates,
             message: form.message,
             source: "Bottom contact form",
+            attribution: readCampaign(window.location.search),
           },
         }),
       });
